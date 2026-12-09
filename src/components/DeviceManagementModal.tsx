@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Monitor, Smartphone, Globe, Shield, Trash2, X, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { ArrowsClockwise, CheckCircle, DeviceMobile, Globe, Monitor, Shield, Trash, X } from '@phosphor-icons/react';
 import { currentPlatform } from '../lib/platform.ts';
+import { apiJson } from '../lib/api.ts';
+import { DialogFrame } from './DialogFrame.tsx';
 
 interface DeviceItem {
   deviceId: string;
@@ -42,46 +44,15 @@ export const DeviceManagementModal: React.FC<DeviceManagementModalProps> = ({
     try {
       const idToken = idTokenFetcher ? await idTokenFetcher() : null;
       if (!idToken) {
-        // Fallback simulated list for demonstration if unauthenticated
-        setDevices([
-          {
-            deviceId: 'win_desktop_x64',
-            deviceName: 'ThinkPad X1 Carbon (Windows 11)',
-            platform: 'windows',
-            email: 'joeljigo3@gmail.com',
-            createdAt: Date.now() - 86400000 * 2,
-            lastSeen: Date.now() - 1000 * 60 * 5,
-            expiresAt: Date.now() + 1000 * 60 * 55,
-          },
-          {
-            deviceId: 'android_pixel_8',
-            deviceName: 'Pixel 8 Pro (Android 14)',
-            platform: 'android',
-            email: 'joeljigo3@gmail.com',
-            createdAt: Date.now() - 86400000,
-            lastSeen: Date.now() - 1000 * 60 * 2,
-            expiresAt: Date.now() + 1000 * 60 * 58,
-          },
-          {
-            deviceId: 'current_web_session',
-            deviceName: 'Web Browser Client (Current)',
-            platform: 'web',
-            email: 'joeljigo3@gmail.com',
-            createdAt: Date.now(),
-            lastSeen: Date.now(),
-            expiresAt: Date.now() + 1000 * 60 * 59,
-          },
-        ]);
+        // Never present fabricated devices (or a real personal address) as live
+        // sessions. Unauthenticated clients simply have no device list.
+        setDevices([]);
+        setMessage('Sign in to view authorized devices.');
         return;
       }
 
-      const res = await fetch('/api/devices', {
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setDevices(data.devices || []);
-      }
+      const data = await apiJson<{ devices: DeviceItem[] }>('/api/devices');
+      setDevices(data.devices || []);
     } catch {
       // Ignore
     } finally {
@@ -92,13 +63,7 @@ export const DeviceManagementModal: React.FC<DeviceManagementModalProps> = ({
   const handleRevoke = async (deviceId: string) => {
     setRevokingId(deviceId);
     try {
-      const idToken = idTokenFetcher ? await idTokenFetcher() : null;
-      if (idToken) {
-        await fetch(`/api/devices/${encodeURIComponent(deviceId)}`, {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${idToken}` },
-        });
-      }
+      await apiJson(`/api/devices/${encodeURIComponent(deviceId)}`, { method: 'DELETE' });
       setDevices((prev) => prev.filter((d) => d.deviceId !== deviceId));
       setMessage(`Device session revoked.`);
     } catch (err: any) {
@@ -111,12 +76,12 @@ export const DeviceManagementModal: React.FC<DeviceManagementModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="w-full max-w-xl bg-[var(--color-surface-main)] border border-[var(--color-border)] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+    <DialogFrame label="Devices" onClose={onClose}>
+      <div className="kairo-dialog rounded-lg dark:border dark:border-[var(--color-border)] w-full max-w-xl bg-[var(--color-surface-main)] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--color-border)] bg-[var(--color-surface-secondary)]/50">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--color-border)] bg-[var(--color-surface-secondary)]/50 rounded-lg">
           <div>
-            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--color-text-secondary)]">
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
               Multi-Device Topology
             </span>
             <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal mt-0.5">
@@ -135,8 +100,8 @@ export const DeviceManagementModal: React.FC<DeviceManagementModalProps> = ({
           </p>
 
           {message && (
-            <div className="p-2.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-xs font-mono-tech text-[var(--color-forest)] flex items-center gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <div className="p-2.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-xs font-mono-tech text-[var(--color-forest)] flex items-center gap-2 rounded-lg">
+              <CheckCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{message}</span>
             </div>
           )}
@@ -149,14 +114,14 @@ export const DeviceManagementModal: React.FC<DeviceManagementModalProps> = ({
               return (
                 <div
                   key={device.deviceId}
-                  className="p-4 bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] flex items-center justify-between gap-4"
+                  className="p-4 bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] flex items-center justify-between gap-4 rounded-lg"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-9 h-9 rounded bg-[var(--color-surface-main)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-forest)] shrink-0">
                       {isDesktop ? (
                         <Monitor className="w-4 h-4" />
                       ) : isMobile ? (
-                        <Smartphone className="w-4 h-4" />
+                        <DeviceMobile className="w-4 h-4" />
                       ) : (
                         <Globe className="w-4 h-4" />
                       )}
@@ -167,11 +132,11 @@ export const DeviceManagementModal: React.FC<DeviceManagementModalProps> = ({
                         <span className="font-medium text-xs text-[var(--color-text-primary)] truncate">
                           {device.deviceName}
                         </span>
-                        <span className="font-mono-tech text-[10px] uppercase text-[var(--color-text-secondary)] px-1.5 py-0.2 bg-[var(--color-surface-main)] border border-[var(--color-border)] rounded">
+                        <span className="font-mono-tech text-xs text-[var(--color-text-secondary)] px-1.5 py-0.2 bg-[var(--color-surface-main)] border border-[var(--color-border)] rounded">
                           {device.platform}
                         </span>
                       </div>
-                      <p className="text-[10px] font-mono-tech text-[var(--color-text-secondary)] mt-0.5">
+                      <p className="text-xs font-mono-tech text-[var(--color-text-secondary)] mt-0.5">
                         Last seen: {new Date(device.lastSeen).toLocaleDateString()} {new Date(device.lastSeen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
@@ -183,7 +148,7 @@ export const DeviceManagementModal: React.FC<DeviceManagementModalProps> = ({
                     className="p-2 text-[var(--color-text-secondary)] hover:text-[var(--color-oxide)] hover:bg-[var(--color-surface-main)] transition-colors rounded shrink-0"
                     title="Revoke device access"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash className="w-4 h-4" />
                   </button>
                 </div>
               );
@@ -192,20 +157,20 @@ export const DeviceManagementModal: React.FC<DeviceManagementModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-[var(--color-border)] bg-[var(--color-surface-secondary)]/30 flex items-center justify-between text-xs">
-          <span className="font-mono-tech text-[11px] text-[var(--color-text-secondary)]">
+        <div className="px-6 py-3 border-t border-[var(--color-border)] bg-[var(--color-surface-secondary)]/30 flex items-center justify-between text-xs rounded-md">
+          <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
             Total active devices: {devices.length}
           </span>
           <button
             onClick={loadDevices}
             disabled={isLoading}
-            className="px-3 py-1 font-mono-tech border border-[var(--color-border)] hover:border-[var(--color-forest)] flex items-center gap-1.5"
+            className="px-3 py-1 font-mono-tech border border-[var(--color-border)] hover:border-[var(--color-forest)] flex items-center gap-1.5 rounded-lg"
           >
-            <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
+            <ArrowsClockwise className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 };

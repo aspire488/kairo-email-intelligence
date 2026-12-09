@@ -1,12 +1,15 @@
 import React from 'react';
-import { Archive, CheckCircle2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Archive, ArrowRight, CheckCircle, ShieldCheck } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
+import { EmptyState } from '../components/EmptyState.tsx';
 
 interface NewslettersViewProps {
   emails: EmailMessage[];
   onSelectEmail: (email: EmailMessage) => void;
   onBatchArchive: (emailIds: string[]) => void;
   dryRunMode: boolean;
+  onSync?: () => void;
+  isSyncing?: boolean;
 }
 
 export const NewslettersView: React.FC<NewslettersViewProps> = ({
@@ -14,6 +17,8 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
   onSelectEmail,
   onBatchArchive,
   dryRunMode,
+  onSync,
+  isSyncing,
 }) => {
   const noiseEmails = emails.filter((e) => {
     const cat = e.classification?.category;
@@ -43,10 +48,10 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
       <header className="border-b border-[var(--color-border)] pb-6 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
           <div>
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
               Low-Priority Correspondence
             </span>
-            <h1 className="font-editorial text-4xl text-[var(--color-text-primary)] font-normal mt-0.5">
+            <h1 className="font-editorial text-2xl sm:text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
               Archive & Newsletters
             </h1>
             <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1 max-w-2xl">
@@ -57,7 +62,7 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
           {noiseEmails.length > 0 && (
             <button
               onClick={handleArchiveAllNoise}
-              className="px-3.5 py-1.5 text-xs font-medium bg-[var(--color-forest)] text-[var(--color-canvas)] hover:opacity-90 transition-opacity flex items-center gap-1.5"
+              className="px-3.5 py-1.5 text-xs font-medium bg-[var(--color-forest)] text-[var(--color-canvas)] hover:opacity-90 transition-opacity flex items-center gap-1.5 rounded-md"
             >
               <Archive className="w-3.5 h-3.5" />
               <span>
@@ -70,27 +75,27 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
 
       {/* Top Senders Section */}
       {sortedSenders.length > 0 && (
-        <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4">
-          <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+        <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4 rounded-lg">
+          <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
             High-Volume Senders
           </span>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {sortedSenders.slice(0, 6).map(([address, data]) => (
               <div
                 key={address}
-                className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] flex items-center justify-between text-xs"
+                className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] flex items-center justify-between text-xs rounded-lg"
               >
                 <div className="min-w-0 pr-2">
                   <p className="font-medium text-[var(--color-text-primary)] truncate">
                     {data.name}
                   </p>
-                  <p className="font-mono-tech text-[10px] text-[var(--color-text-secondary)] truncate">
+                  <p className="font-mono-tech text-xs text-[var(--color-text-secondary)] truncate">
                     {address}
                   </p>
                 </div>
                 <button
                   onClick={() => onBatchArchive(data.ids)}
-                  className="px-2 py-1 text-[11px] font-mono-tech bg-[var(--color-surface-main)] border border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-forest)] transition-colors shrink-0"
+                  className="px-2 py-1 text-xs font-mono-tech bg-[var(--color-surface-main)] border border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-forest)] transition-colors shrink-0 rounded-md"
                 >
                   Archive ({data.count})
                 </button>
@@ -101,7 +106,7 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
       )}
 
       {/* Noise Emails List */}
-      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] divide-y divide-[var(--color-border)] rounded-lg">
         {noiseEmails.length > 0 ? (
           noiseEmails.map((email) => (
             <div
@@ -111,7 +116,7 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
             >
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono-tech text-[10px] text-[var(--color-text-secondary)]">
+                  <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
                     {email.classification?.category || 'PROMOTION'}
                   </span>
                   <span className="text-[var(--color-border)]">·</span>
@@ -122,12 +127,12 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
                 <p className="text-sm text-[var(--color-text-primary)] truncate font-medium">
                   {email.subject}
                 </p>
-                <p className="text-[11px] text-[var(--color-text-secondary)] line-clamp-1">
+                <p className="text-xs text-[var(--color-text-secondary)] line-clamp-1">
                   {email.snippet}
                 </p>
               </div>
 
-              <span className="font-mono-tech text-[11px] text-[var(--color-text-secondary)] shrink-0">
+              <span className="font-mono-tech text-xs text-[var(--color-text-secondary)] shrink-0">
                 {new Date(email.date).toLocaleDateString(undefined, {
                   month: 'short',
                   day: 'numeric',
@@ -136,11 +141,13 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
             </div>
           ))
         ) : (
-          <div className="p-12 text-center text-[var(--color-text-secondary)]">
-            <p className="font-editorial text-xl italic text-[var(--color-text-primary)]">
-              No low-priority newsletters or clutter found.
-            </p>
-          </div>
+          <EmptyState
+          title="No newsletters or promotions yet"
+          body="Digests and promotional mail KAIRO files away will appear here after your next sync."
+          actionLabel="Sync now"
+          onAction={onSync}
+          busy={isSyncing}
+          />
         )}
       </div>
     </div>

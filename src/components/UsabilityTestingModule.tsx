@@ -1,25 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import {
-  X,
-  Play,
-  Square,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  User,
-  Shield,
-  Download,
-  Copy,
-  Check,
-  ChevronRight,
-  HelpCircle,
-} from 'lucide-react';
+import { CaretRight, Check, CheckCircle, Clock, Copy, DownloadSimple, Play, Question, Shield, Square, User, WarningCircle, X } from '@phosphor-icons/react';
+import { DialogFrame } from './DialogFrame.tsx';
 
 interface UsabilityTestingModuleProps {
   isOpen: boolean;
   onClose: () => void;
-  isDemoMode: boolean;
-  onToggleDemoMode: () => void;
   userEmail: string | null;
   onConnectGmail: () => void;
   onNavigateTab: (tab: string) => void;
@@ -54,8 +39,6 @@ const DEFAULT_TASKS: Omit<TaskRecord, 'completed' | 'timeTakenSeconds' | 'mistak
 export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
   isOpen,
   onClose,
-  isDemoMode,
-  onToggleDemoMode,
   userEmail,
   onConnectGmail,
   onNavigateTab,
@@ -142,12 +125,12 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
   const completedCount = tasks.filter((t) => t.completed).length;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
-      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-6 shadow-2xl">
+    <DialogFrame label="Usability testing suite" onClose={onClose}>
+      <div className="kairo-dialog rounded-lg dark:border dark:border-[var(--color-border)] bg-[var(--color-surface-main)] w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-6 shadow-2xl">
         {/* Modal Header */}
         <div className="flex items-start justify-between border-b border-[var(--color-border)] pb-4">
           <div>
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-forest)]">
+            <span className="font-mono-tech text-xs text-[var(--color-forest)]">
               Formal Usability Research Facility
             </span>
             <h2 className="font-editorial text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
@@ -167,45 +150,39 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
         </div>
 
         {/* Isolation & Participant Environment Strip */}
-        <div className="p-4 bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] text-xs grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="p-4 bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] text-xs grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-lg">
           <div>
-            <label className="block font-mono-tech text-[10px] uppercase text-[var(--color-text-secondary)] mb-1">
+            <label className="block font-mono-tech text-xs text-[var(--color-text-secondary)] mb-1">
               Participant Identifier
             </label>
             <input
               type="text"
               value={participantId}
               onChange={(e) => setParticipantId(e.target.value)}
-              className="w-full px-2.5 py-1 text-xs bg-[var(--color-surface-main)] border border-[var(--color-border)] font-mono-tech"
+              className="w-full px-2.5 py-1 text-xs bg-[var(--color-surface-main)] border border-[var(--color-border)] font-mono-tech rounded-md"
             />
           </div>
 
           <div>
-            <label className="block font-mono-tech text-[10px] uppercase text-[var(--color-text-secondary)] mb-1">
+            <label className="block font-mono-tech text-xs text-[var(--color-text-secondary)] mb-1">
               User Profile Archetype
             </label>
             <input
               type="text"
               value={participantRole}
               onChange={(e) => setParticipantRole(e.target.value)}
-              className="w-full px-2.5 py-1 text-xs bg-[var(--color-surface-main)] border border-[var(--color-border)]"
+              className="w-full px-2.5 py-1 text-xs bg-[var(--color-surface-main)] border border-[var(--color-border)] rounded-md"
             />
           </div>
 
           <div>
-            <label className="block font-mono-tech text-[10px] uppercase text-[var(--color-text-secondary)] mb-1">
+            <label className="block font-mono-tech text-xs text-[var(--color-text-secondary)] mb-1">
               Test Environment Mode
             </label>
             <div className="flex items-center gap-2 mt-1">
               <span className="font-mono-tech font-medium text-[var(--color-text-primary)]">
-                {isDemoMode ? 'Isolated Sandbox (Owner Safe)' : 'Authorized Gmail'}
+                Authorized Gmail
               </span>
-              <button
-                onClick={onToggleDemoMode}
-                className="px-2 py-0.5 font-mono-tech text-[11px] bg-[var(--color-surface-main)] border border-[var(--color-border)] hover:border-[var(--color-forest)]"
-              >
-                Toggle
-              </button>
             </div>
           </div>
         </div>
@@ -213,7 +190,7 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
         {/* Task Protocol Grid */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
           {/* Task Navigation Rail (4 cols) */}
-          <div className="md:col-span-4 border border-[var(--color-border)] divide-y divide-[var(--color-border)] max-h-[380px] overflow-y-auto">
+          <div className="md:col-span-4 border border-[var(--color-border)] divide-y divide-[var(--color-border)] max-h-[380px] overflow-y-auto rounded-lg">
             {tasks.map((task) => (
               <div
                 key={task.id}
@@ -229,14 +206,14 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-2 truncate">
-                  <span className="font-mono-tech text-[11px] text-[var(--color-forest)]">
+                  <span className="font-mono-tech text-xs text-[var(--color-forest)]">
                     {task.id.toString().padStart(2, '0')}.
                   </span>
                   <span className="truncate">{task.title}</span>
                 </div>
 
                 {task.completed ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--color-forest)] shrink-0" />
+                  <CheckCircle className="w-3.5 h-3.5 text-[var(--color-forest)] shrink-0" />
                 ) : (
                   <Clock className="w-3.5 h-3.5 text-[var(--color-text-tertiary)] shrink-0" />
                 )}
@@ -245,10 +222,10 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
           </div>
 
           {/* Active Task Observer Panel (8 cols) */}
-          <div className="md:col-span-8 bg-[var(--color-surface-main)] border border-[var(--color-border)] p-5 space-y-4 text-xs">
+          <div className="md:col-span-8 bg-[var(--color-surface-main)] border border-[var(--color-border)] p-5 space-y-4 text-xs rounded-lg">
             <div className="flex items-baseline justify-between border-b border-[var(--color-border)] pb-2.5">
               <div>
-                <span className="font-mono-tech text-[10px] text-[var(--color-forest)] uppercase tracking-wider">
+                <span className="font-mono-tech text-xs text-[var(--color-forest)]r">
                   Active Task {currentTask.id} of 10
                 </span>
                 <h3 className="font-editorial text-xl text-[var(--color-text-primary)] font-normal mt-0.5">
@@ -291,22 +268,22 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
                   onNavigateTab(currentTask.targetView);
                   onClose();
                 }}
-                className="px-3 py-1.5 border border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-forest)] flex items-center gap-1"
+                className="px-3 py-1.5 border border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-forest)] flex items-center gap-1 rounded-lg"
               >
                 <span>Navigate to {currentTask.targetView}</span>
-                <ChevronRight className="w-3 h-3" />
+                <CaretRight className="w-3 h-3" />
               </button>
 
               <button
                 onClick={() => handleCompleteTask(true)}
-                className="px-3 py-1.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-forest)] font-medium hover:border-[var(--color-forest)]"
+                className="px-3 py-1.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-forest)] font-medium hover:border-[var(--color-forest)] rounded-lg"
               >
                 Mark Completed
               </button>
 
               <button
                 onClick={() => handleCompleteTask(false)}
-                className="px-3 py-1.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-oxide)] font-medium hover:border-[var(--color-oxide)]"
+                className="px-3 py-1.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-oxide)] font-medium hover:border-[var(--color-oxide)] rounded-lg"
               >
                 Mark Incomplete
               </button>
@@ -316,12 +293,12 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
             <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--color-border)]">
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] text-[var(--color-text-secondary)]">Misclicks / Wrong Actions</span>
-                  <span className="font-mono-tech font-bold">{currentTask.mistakesCount}</span>
+                  <span className="text-xs text-[var(--color-text-secondary)]">Misclicks / Wrong Actions</span>
+                  <span className="font-mono-tech font-semibold">{currentTask.mistakesCount}</span>
                 </div>
                 <button
                   onClick={() => incrementMetric('mistakesCount')}
-                  className="w-full py-1 border border-[var(--color-border)] hover:bg-[var(--color-surface-hover)] font-mono-tech text-[11px]"
+                  className="w-full py-1 border border-[var(--color-border)] hover:bg-[var(--color-surface-hover)] font-mono-tech text-xs rounded-md"
                 >
                   + Log Mistake
                 </button>
@@ -329,12 +306,12 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] text-[var(--color-text-secondary)]">Help / Clarification Needed</span>
-                  <span className="font-mono-tech font-bold">{currentTask.helpRequestedCount}</span>
+                  <span className="text-xs text-[var(--color-text-secondary)]">Help / Clarification Needed</span>
+                  <span className="font-mono-tech font-semibold">{currentTask.helpRequestedCount}</span>
                 </div>
                 <button
                   onClick={() => incrementMetric('helpRequestedCount')}
-                  className="w-full py-1 border border-[var(--color-border)] hover:bg-[var(--color-surface-hover)] font-mono-tech text-[11px]"
+                  className="w-full py-1 border border-[var(--color-border)] hover:bg-[var(--color-surface-hover)] font-mono-tech text-xs rounded-md"
                 >
                   + Log Help Request
                 </button>
@@ -343,7 +320,7 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
 
             {/* Hesitation & Confusion Notes */}
             <div className="space-y-2 pt-2">
-              <label className="block text-[11px] text-[var(--color-text-secondary)] font-medium">
+              <label className="block text-xs text-[var(--color-text-secondary)] font-medium">
                 Participant Hesitation & Confusion Observations:
               </label>
               <textarea
@@ -351,16 +328,16 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
                 onChange={(e) => updateCurrentNotes('confusionNotes', e.target.value)}
                 placeholder="Where did the participant hesitate? What did they verbally express or expect to happen?"
                 rows={2}
-                className="w-full p-2 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] resize-none"
+                className="w-full p-2 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] resize-none rounded-lg"
               />
             </div>
           </div>
         </div>
 
         {/* System Usability Scale (SUS) Assessment Bar */}
-        <div className="p-4 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="p-4 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs rounded-lg">
           <div>
-            <span className="font-mono-tech text-[11px] text-[var(--color-text-secondary)]">
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
               Current Session Completion: {completedCount} of 10 tasks ({Math.round((completedCount / 10) * 100)}%)
             </span>
             <p className="font-editorial text-lg text-[var(--color-text-primary)] font-normal">
@@ -370,7 +347,7 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
 
           <button
             onClick={() => {
-              const report = `=== KAIRO USABILITY SESSION REPORT ===\nParticipant: ${participantId} (${participantRole})\nEnvironment: ${isDemoMode ? 'Archive Sandbox' : 'Live Gmail'}\nTasks Completed: ${completedCount}/10\nCalculated SUS: ${calculateSUS()}/100\nDate: ${new Date().toISOString()}\n\nTASK BREAKDOWN:\n` +
+              const report = `=== KAIRO USABILITY SESSION REPORT ===\nParticipant: ${participantId} (${participantRole})\nEnvironment: Live Gmail\nTasks Completed: ${completedCount}/10\nCalculated SUS: ${calculateSUS()}/100\nDate: ${new Date().toISOString()}\n\nTASK BREAKDOWN:\n` +
                 tasks.map((t) => `${t.id}. ${t.title}: ${t.completed ? 'PASSED' : 'FAILED'} in ${t.timeTakenSeconds}s (Mistakes: ${t.mistakesCount}, Help: ${t.helpRequestedCount})\n   Notes: ${t.confusionNotes || 'None'}`).join('\n');
               navigator.clipboard.writeText(report);
               setCopiedSummary(true);
@@ -383,6 +360,6 @@ export const UsabilityTestingModule: React.FC<UsabilityTestingModuleProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 };

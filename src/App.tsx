@@ -3,16 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { User } from 'firebase/auth';
+import { initAuth, isAuthConfigured, googleSignIn, logout, describeAuthError } from './lib/auth.ts';
 import {
-  initAuth,
-  googleSignIn,
-  logout,
-} from './lib/auth.ts';
-import {
+  KAIRO_STANDARD_LABELS,
   listGmailMessages,
   getGmailMessage,
+  getGmailThread,
   getGmailProfile,
   GmailProfile,
   ensureKairoLabels,
@@ -36,8 +34,13 @@ import {
   setOnboardingCompleted,
   loadTheme,
   saveTheme,
+  setStorageUser,
+  clearUserData,
+  clearAuditLog,
+  purgeLegacyGlobalKeys,
 } from './lib/storage.ts';
-import { DEMO_EMAILS } from './data/demoData.ts';
+import { validateGmailQuery } from './lib/gmailQuery.ts';
+import { apiJson, ApiError } from './lib/api.ts';
 import {
   EmailMessage,
   EmailCategory,
@@ -66,6 +69,7 @@ import { MobileMoreHubView } from './views/MobileMoreHubView.tsx';
 
 // Modals & Cross-Platform Components
 import { ConfirmationModal } from './components/ConfirmationModal.tsx';
+import { WelcomeScreen } from './components/WelcomeScreen.tsx';
 import { ThreadDetailModal } from './components/ThreadDetailModal.tsx';
 import { ReplyComposerModal } from './components/ReplyComposerModal.tsx';
 import { ClassificationCorrectionModal } from './components/ClassificationCorrectionModal.tsx';
@@ -73,7 +77,6 @@ import { FirstRunModal } from './components/FirstRunModal.tsx';
 import { UsabilityTestingModule } from './components/UsabilityTestingModule.tsx';
 import { MobileBottomNav } from './components/MobileBottomNav.tsx';
 import { OfflineSyncBanner } from './components/OfflineSyncBanner.tsx';
-import { BiometricAuthModal } from './components/BiometricAuthModal.tsx';
 import { DeviceManagementModal } from './components/DeviceManagementModal.tsx';
 
 // Cross-Platform Utilities
@@ -89,40 +92,35 @@ import {
 import { initializeNotificationChannels, dispatchNotification } from './lib/notifications.ts';
 
 // Icons
-import {
-  LayoutDashboard,
-  ShieldAlert,
-  MessageSquare,
-  GitPullRequest,
-  GraduationCap,
-  Briefcase,
-  Inbox,
-  Newspaper,
-  History,
-  Search,
-  Settings,
-  RefreshCw,
-  LogOut,
-  ChevronRight,
-  Menu,
-  X,
-  AlertCircle,
-  Sun,
-  Moon,
-  PanelLeftClose,
-  PanelLeft,
-  FlaskConical,
-  Shield,
-  ArrowRight,
-  Smartphone,
-  Fingerprint,
-} from 'lucide-react';
+import { ArrowsClockwise, CheckCircle, DeviceMobile, List, WarningCircle, X } from '@phosphor-icons/react';
+import { Sidebar, buildNavModel } from './components/Sidebar.tsx';
+import { buildMailboxProfile } from './lib/mailboxProfile.ts';
+import { StatusChip, ConnectionState } from './components/StatusChip.tsx';
+import { CommandMenu, Command } from './components/CommandMenu.tsx';
 
-type ConnectionState = 'LIVE_CONNECTED' | 'SANDBOX_ACTIVE' | 'DISCONNECTED' | 'CONNECTING' | 'AUTH_ERROR';
+type Notice = { tone: 'ok' | 'warn' | 'error'; text: string };
+
+// Pre-namespacing global keys cannot be attributed to an account: remove them once.
+purgeLegacyGlobalKeys();
+
+const isNetworkError = (err: unknown) =>
+  (typeof navigator !== 'undefined' && !navigator.onLine) || err instanceof TypeError;
+const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export default function App() {
   // Theme state (The Archive defaults to light theme PRIMARY)
-  const [theme, setTheme] = useState<ThemeMode>(loadTheme);
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    // No saved choice yet: follow the system preference.
+    try {
+      if (localStorage.getItem('kairo_theme_mode_v1') === null && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        return 'dark';
+      }
+    } catch {
+      /* storage unavailable: fall through to the stored/default theme */
+    }
+    return loadTheme();
+  });
+  const [showCommandMenu, setShowCommandMenu] = useState<boolean>(false);
 
   // Synchronize HTML theme class
   useEffect(() => {
@@ -138,20 +136,30 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [gmailProfile, setGmailProfile] = useState<GmailProfile | null>(null);
-  const [connectionState, setConnectionState] = useState<ConnectionState>('SANDBOX_ACTIVE');
+  const [connectionState, setConnectionState] = useState<ConnectionState>('DISCONNECTED');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
-
-  // App mode (Default to Sandbox for instant previewability without exposing private mailbox)
-  const [isDemoMode, setIsDemoMode] = useState<boolean>(true);
 
   // Active view tab
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches
+  );
+
+  // Track the mobile breakpoint so the off-canvas drawer can be removed from the
+  // accessibility tree and tab order while it is closed.
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)');
+    const handleChange = () => setIsMobileViewport(query.matches);
+    handleChange();
+    query.addEventListener('change', handleChange);
+    return () => query.removeEventListener('change', handleChange);
+  }, []);
 
   // Email data state
-  const [emails, setEmails] = useState<EmailMessage[]>(DEMO_EMAILS);
+  const [emails, setEmails] = useState<EmailMessage[]>([]);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [preferences, setPreferences] = useState<UserPreferences>(loadUserPreferences);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(loadAuditLog);
@@ -166,7 +174,18 @@ export default function App() {
   const [showFirstRunModal, setShowFirstRunModal] = useState<boolean>(false);
   const [showUsabilityTestingModal, setShowUsabilityTestingModal] = useState<boolean>(false);
   const [showDevicesModal, setShowDevicesModal] = useState<boolean>(false);
-  const [showBiometricModal, setShowBiometricModal] = useState<boolean>(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // Set while the visible mail is the offline copy rather than live Gmail data.
+  const [offlineSavedAt, setOfflineSavedAt] = useState<number | null>(null);
+  const [authEpoch, setAuthEpoch] = useState<number>(0);
+  const activeUidRef = useRef<string | null>(null);
+
+  const notify = useCallback((text: string, tone: Notice['tone'] = 'ok') => setNotice({ tone, text }), []);
+  useEffect(() => {
+    if (!notice || notice.tone === 'error') return;
+    const t = setTimeout(() => setNotice(null), 7000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   // Cross-device synchronization state
   const [syncState, setSyncState] = useState<ClientSyncState>(loadSyncState);
@@ -175,7 +194,11 @@ export default function App() {
   useEffect(() => {
     initializeNotificationChannels();
 
-    const handleOnline = () => setSyncState((prev) => ({ ...prev, isOnline: true }));
+    const handleOnline = () => {
+      setSyncState((prev) => ({ ...prev, isOnline: true }));
+      // Leave the offline copy as soon as the connection returns.
+      setAuthEpoch((n) => n + 1);
+    };
     const handleOffline = () => setSyncState((prev) => ({ ...prev, isOnline: false }));
 
     window.addEventListener('online', handleOnline);
@@ -189,7 +212,8 @@ export default function App() {
 
   // Cache emails locally whenever updated
   useEffect(() => {
-    if (emails.length > 0) {
+    // Never re-cache the offline copy itself: that would refresh its timestamp.
+    if (emails.length > 0 && connectionState === 'LIVE_CONNECTED' && offlineSavedAt === null) {
       cacheEmailsForOffline(emails);
       setSyncState((prev) => {
         const next = { ...prev, lastSyncedTimestamp: Date.now() };
@@ -197,18 +221,16 @@ export default function App() {
         return next;
       });
     }
-  }, [emails]);
+  }, [emails, connectionState, offlineSavedAt]);
 
   // Global keyboard shortcuts for desktop productivity
   useGlobalShortcuts({
     onSearch: () => setActiveTab('search'),
+    onCommandMenu: () => setShowCommandMenu((v) => !v),
     onOpenChat: () => setActiveTab('chat'),
     onOverview: () => setActiveTab('overview'),
     onPriorityInbox: () => setActiveTab('priority'),
-    onSync: () => {
-      if (token) loadRealGmailData(token);
-      else loadDemoData();
-    },
+    onSync: () => syncNow(),
     onCloseModal: () => {
       setSelectedEmail(null);
       setReplyingEmail(null);
@@ -216,7 +238,6 @@ export default function App() {
       setShowFirstRunModal(false);
       setShowUsabilityTestingModal(false);
       setShowDevicesModal(false);
-      setShowBiometricModal(false);
     },
   });
 
@@ -229,6 +250,7 @@ export default function App() {
     isDestructive?: boolean;
     details?: string[];
     onConfirm: () => void;
+    onCancel?: () => void;
   }>({
     isOpen: false,
     title: '',
@@ -236,38 +258,104 @@ export default function App() {
     onConfirm: () => {},
   });
 
+  const mailboxProfile = useMemo(() => buildMailboxProfile(emails), [emails]);
+
   // Aggregated OSS Items
   const ossItems: OSSContributionItem[] = useMemo(() => {
     return aggregateOSSContributions(emails);
   }, [emails]);
 
-  // Auth initialization
+  const resetWorkspaceState = useCallback(() => {
+    setEmails([]);
+    setBriefing(null);
+    setSelectedEmail(null);
+    setReplyingEmail(null);
+    setCorrectingEmail(null);
+    setOfflineSavedAt(null);
+  }, []);
+
+  // Binds per-account storage to the signed-in uid. A different uid than the
+  // previous one means an account switch: wipe the previous account's state.
+  const activateUser = useCallback(
+    (u: User) => {
+      const prev = activeUidRef.current;
+      if (prev !== u.uid) {
+        if (prev) {
+          clearUserData(prev);
+          resetWorkspaceState();
+        }
+        activeUidRef.current = u.uid;
+        setStorageUser(u.uid);
+        setPreferences(loadUserPreferences());
+        setAuditLogs(loadAuditLog());
+        setSyncState(loadSyncState());
+      }
+      setUser(u);
+    },
+    [resetWorkspaceState]
+  );
+
+  const deactivateUser = useCallback(() => {
+    clearUserData(activeUidRef.current);
+    activeUidRef.current = null;
+    setStorageUser(null);
+    resetWorkspaceState();
+    setUser(null);
+    setToken(null);
+    setGmailProfile(null);
+    setPreferences(loadUserPreferences());
+    setAuditLogs(loadAuditLog());
+    setSyncState(loadSyncState());
+    setConnectionState('DISCONNECTED');
+  }, [resetWorkspaceState]);
+
+  // Offline (or Gmail unreachable): show this account's cached copy, read-only.
+  const enterOfflineView = useCallback(
+    (u: User) => {
+      activateUser(u);
+      const cached = loadOfflineCachedEmails();
+      setToken(null);
+      setGmailProfile(null);
+      if (cached) {
+        setEmails(cached.emails);
+        setOfflineSavedAt(cached.savedAt);
+        setAuthError(null);
+        setConnectionState('OFFLINE_CACHED');
+      } else {
+        setConnectionState('DISCONNECTED');
+        setAuthError('You are offline and there is no cached copy of your mail yet. Reconnect to load it.');
+      }
+    },
+    [activateUser]
+  );
+
+  // Auth initialization (re-run via authEpoch to leave the offline view)
   useEffect(() => {
     const unsubscribe = initAuth(
       (authenticatedUser, accessToken) => {
-        setUser(authenticatedUser);
+        activateUser(authenticatedUser);
         setToken(accessToken);
-        setIsDemoMode(false);
         verifyAndLoadGmail(accessToken, authenticatedUser);
       },
-      () => {
-        // No cached memory token in this session
-        setUser(null);
-        setToken(null);
-        setGmailProfile(null);
-        if (isDemoMode) {
-          setConnectionState('SANDBOX_ACTIVE');
-          loadDemoData();
+      (failedUser, reason) => {
+        if (!failedUser) {
+          deactivateUser();
+        } else if (reason === 'network') {
+          enterOfflineView(failedUser);
         } else {
+          // Firebase user exists but no Gmail grant in this session: re-authorize.
+          setToken(null);
+          setGmailProfile(null);
+          setEmails([]);
           setConnectionState('DISCONNECTED');
         }
       }
     );
     return () => unsubscribe();
-  }, []);
+  }, [authEpoch]);
 
   // Verify real live connection with Gmail API
-  const verifyAndLoadGmail = async (accessToken: string, _authUser: User) => {
+  const verifyAndLoadGmail = async (accessToken: string, authUser: User) => {
     setConnectionState('CONNECTING');
     try {
       // Test real connection and retrieve account statistics
@@ -278,15 +366,36 @@ export default function App() {
       loadRealGmailData(accessToken);
     } catch (err: any) {
       console.warn('Real Gmail API check failed:', err);
+      if (isNetworkError(err)) {
+        enterOfflineView(authUser);
+        return;
+      }
       setConnectionState('AUTH_ERROR');
-      setAuthError('Gmail access token expired or requires re-authorization.');
+      const detail = String(err?.message || '');
+      // Report the real cause: a disabled API is a project setup problem, not an expired token.
+      setAuthError(
+        /SERVICE_DISABLED|accessNotConfigured|has not been used in project/i.test(detail)
+          ? 'Gmail API is not enabled in this app\'s Google Cloud project. Enable the Gmail API there, then sync again.'
+          : /\(403\)/.test(detail)
+          ? 'Gmail refused access (403). Sign in again and grant Gmail permission.'
+          : 'Gmail access token expired or requires re-authorization.'
+      );
     }
   };
 
-  const loadDemoData = useCallback(() => {
-    setEmails(DEMO_EMAILS);
-    generateBriefingForEmails(DEMO_EMAILS, 'demo@kairo.ai');
-  }, []);
+  const syncNow = () => {
+    if (token) loadRealGmailData(token);
+    else if (user) setAuthEpoch((n) => n + 1);
+  };
+
+  // Consequential actions (archive, label, send, flags) are refused, not queued, without a live connection.
+  const isActionBlocked = (): boolean => {
+    if (!syncState.isOnline || offlineSavedAt !== null || !token) {
+      notify('You are offline: this action was not performed. Reconnect and try again.', 'warn');
+      return true;
+    }
+    return false;
+  };
 
   const loadRealGmailData = useCallback(
     async (accessToken: string) => {
@@ -314,7 +423,7 @@ export default function App() {
         const unclassifiedForAI: EmailMessage[] = [];
 
         const classifiedEmails = fetchedEmails.map((email) => {
-          if (cache[email.id]) {
+          if (cache[email.id] && cache[email.id].source !== 'deterministic') {
             return { ...email, classification: cache[email.id] };
           }
 
@@ -353,21 +462,19 @@ export default function App() {
               bodyPreview: e.bodyText.slice(0, 600),
             }));
 
-            const aiRes = await fetch('/api/ai/classify', {
+            const { results } = await apiJson<{ results: unknown[] }>('/api/ai/classify', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ emails: aiPayload }),
             });
 
-            if (aiRes.ok) {
-              const { results } = await aiRes.json();
-              if (Array.isArray(results)) {
+            if (Array.isArray(results)) {
                 results.forEach((resItem: any) => {
                   const target = classifiedEmails.find((e) => e.id === resItem.id);
-                  if (target) {
+                  // A result without a category stays unclassified rather than guessed.
+                  if (target && resItem.category) {
                     const fullClass = {
-                      category: resItem.category || 'IMPORTANT',
-                      priority: (resItem.priority ?? 1) as PriorityLevel,
+                      category: resItem.category,
+                      priority: (resItem.priority ?? 3) as PriorityLevel,
                       action_required: Boolean(resItem.action_required),
                       action: resItem.action || null,
                       repository: resItem.repository || null,
@@ -384,7 +491,6 @@ export default function App() {
                   }
                 });
               }
-            }
           } catch (err) {
             console.warn('AI classification pass skipped or partially failed:', err);
           }
@@ -392,6 +498,7 @@ export default function App() {
 
         saveClassificationCache(cache);
         setEmails(classifiedEmails);
+        setOfflineSavedAt(null);
 
         if (!isOnboardingCompleted()) {
           setShowFirstRunModal(true);
@@ -400,12 +507,16 @@ export default function App() {
         generateBriefingForEmails(classifiedEmails, user?.email || undefined);
       } catch (err: any) {
         console.error('Failed to sync Gmail:', err);
-        setConnectionState('AUTH_ERROR');
+        if (isNetworkError(err) && user) {
+          enterOfflineView(user);
+        } else {
+          setConnectionState('AUTH_ERROR');
+        }
       } finally {
         setIsSyncing(false);
       }
     },
-    [preferences, user]
+    [preferences, user, enterOfflineView]
   );
 
   const generateBriefingForEmails = async (
@@ -414,11 +525,12 @@ export default function App() {
   ) => {
     setIsGeneratingBriefing(true);
     try {
-      const payload = targetEmails.slice(0, 40).map((e) => ({
+      const payload = targetEmails.filter((e) => e.classification).slice(0, 40).map((e) => ({
+        id: e.id,
         subject: e.subject,
         from: e.from,
-        category: e.classification?.category || 'IMPORTANT',
-        priority: e.classification?.priority ?? 1,
+        category: e.classification?.category,
+        priority: e.classification?.priority,
         action_required: Boolean(e.classification?.action_required),
         action: e.classification?.action,
         repository: e.classification?.repository,
@@ -426,21 +538,18 @@ export default function App() {
         date: e.date,
       }));
 
-      const res = await fetch('/api/ai/briefing', {
+      const { briefing: generated } = await apiJson<Record<string, unknown>>('/api/ai/briefing', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userEmail: userEmailAddr, processedEmails: payload }),
       });
 
-      if (res.ok) {
-        const { briefing: generated } = await res.json();
-        setBriefing({
-          ...generated,
-          generatedAt: new Date().toISOString(),
-        });
-      }
+      setBriefing({
+        ...(generated as any),
+        generatedAt: new Date().toISOString(),
+      });
     } catch (err) {
       console.warn('Briefing generation error:', err);
+      notify(err instanceof ApiError && err.code === 'ai_not_configured' ? 'Briefings need AI. Add your free Gemini key in Settings → AI.' : `Couldn't write the briefing: ${err instanceof Error ? err.message : 'unknown error'}`, 'error');
     } finally {
       setIsGeneratingBriefing(false);
     }
@@ -452,14 +561,14 @@ export default function App() {
     try {
       const result = await googleSignIn();
       if (result) {
-        setUser(result.user);
+        activateUser(result.user);
         setToken(result.accessToken);
-        setIsDemoMode(false);
         verifyAndLoadGmail(result.accessToken, result.user);
       }
     } catch (err: any) {
-      console.error('Google Sign In error:', err);
-      setAuthError(err.message || 'Authentication failed. Please check permissions.');
+      // Code only: never log tokens or the account identifier.
+      console.warn('Google Sign In failed:', err?.code || 'unknown');
+      setAuthError(describeAuthError(err));
       setConnectionState('AUTH_ERROR');
     } finally {
       setIsSigningIn(false);
@@ -467,40 +576,59 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    await logout();
-    setUser(null);
-    setToken(null);
-    setIsDemoMode(true);
-    setConnectionState('SANDBOX_ACTIVE');
-    loadDemoData();
+    try {
+      await logout();
+    } finally {
+      // Local data is wiped even if the server-side logout call failed.
+      deactivateUser();
+    }
+  };
+
+  const recordLog = (entry: Parameters<typeof recordAuditLog>[0]) => {
+    const log = recordAuditLog(entry);
+    setAuditLogs((prev) => [log, ...prev]);
   };
 
   const handleProvisionLabels = async () => {
     if (!token) {
-      const log = recordAuditLog({
-        actionType: 'LABEL_CREATED',
-        description: 'Simulated KAIRO standard labels hierarchy in sandbox',
-        status: 'executed',
-      });
-      setAuditLogs((prev) => [log, ...prev]);
+      notify('Connect Gmail first: labels can only be created in a signed-in account.', 'warn');
       return;
     }
+    if (isActionBlocked()) return;
 
     setIsProvisioningLabels(true);
     try {
-      await ensureKairoLabels(token);
-      const log = recordAuditLog({
-        actionType: 'LABEL_CREATED',
-        description: 'Successfully verified & provisioned KAIRO label hierarchy in Gmail account',
-        status: 'executed',
-      });
-      setAuditLogs((prev) => [log, ...prev]);
-    } catch (err: any) {
-      console.error('Label provision failed:', err);
+      const { failures } = await ensureKairoLabels(token);
+      const total = KAIRO_STANDARD_LABELS.length;
+      if (failures.length === 0) {
+        recordLog({
+          actionType: 'LABEL_CREATED',
+          description: `Verified all ${total} KAIRO labels exist in Gmail`,
+          status: 'executed',
+        });
+        notify(`All ${total} KAIRO labels are present in Gmail.`);
+      } else {
+        const failedNames = failures.map((f) => f.name);
+        recordLog({
+          actionType: 'LABEL_CREATED',
+          description: `PARTIAL: ${total - failures.length} of ${total} KAIRO labels present; ${failures.length} could not be created`,
+          status: 'executed',
+          details: { failed: failedNames },
+        });
+        notify(
+          `Only ${total - failures.length} of ${total} labels are present. Could not create: ${failedNames.slice(0, 3).join(', ')}${failedNames.length > 3 ? '...' : ''}. ${failures[0].error}`,
+          'error'
+        );
+      }
+    } catch (err) {
+      notify(`Label provisioning failed: ${errText(err)}`, 'error');
     } finally {
       setIsProvisioningLabels(false);
     }
   };
+
+  const archiveDryRunNotice = (count: number) =>
+    notify(`Dry run: not archived. ${count} message${count === 1 ? '' : 's'} left untouched in Gmail. Turn off dry-run in Settings to archive for real.`, 'warn');
 
   const handleArchiveEmail = (email: EmailMessage) => {
     setConfirmDialog({
@@ -509,35 +637,35 @@ export default function App() {
       description: `Archive "${email.subject}"? This removes the message from INBOX and organizes it under its classified label.`,
       details: [`From: ${email.fromName}`, `Subject: ${email.subject}`],
       isDestructive: false,
-      actionLabel: preferences.dryRunMode ? 'Simulate Archival' : 'Archive in Gmail',
+      actionLabel: preferences.dryRunMode ? 'Dry run (no changes)' : 'Archive in Gmail',
       onConfirm: async () => {
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
 
-        if (preferences.dryRunMode || !token) {
-          const log = recordAuditLog({
+        if (preferences.dryRunMode) {
+          recordLog({
             actionType: 'MESSAGE_ARCHIVED',
-            description: `[DRY-RUN] Archival simulated for "${email.subject}"`,
+            description: `[DRY-RUN] Not archived: "${email.subject}" (Gmail unchanged)`,
             messageId: email.id,
             status: 'preview',
           });
-          setAuditLogs((prev) => [log, ...prev]);
-          setEmails((prev) => prev.filter((e) => e.id !== email.id));
+          archiveDryRunNotice(1);
           return;
         }
+        if (isActionBlocked() || !token) return;
 
         try {
           await archiveGmailMessage(token, email.id);
-          const log = recordAuditLog({
+          recordLog({
             actionType: 'MESSAGE_ARCHIVED',
             description: `Archived email "${email.subject}" from inbox`,
             messageId: email.id,
             status: 'executed',
           });
-          setAuditLogs((prev) => [log, ...prev]);
           setEmails((prev) => prev.filter((e) => e.id !== email.id));
           if (selectedEmail?.id === email.id) setSelectedEmail(null);
-        } catch (err: any) {
-          alert(`Failed to archive in Gmail: ${err.message}`);
+          notify('Archived in Gmail.');
+        } catch (err) {
+          notify(`Could not archive: ${errText(err)}`, 'error');
         }
       },
     });
@@ -553,69 +681,122 @@ export default function App() {
       description: `Archive ${targetEmails.length} selected email(s)? These messages will be safely removed from INBOX.`,
       details: targetEmails.slice(0, 4).map((e) => `${e.fromName}: ${e.subject}`),
       isDestructive: false,
-      actionLabel: preferences.dryRunMode ? 'Simulate Batch Archival' : `Archive ${targetEmails.length} Messages`,
+      actionLabel: preferences.dryRunMode ? 'Dry run (no changes)' : `Archive ${targetEmails.length} Messages`,
       onConfirm: async () => {
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
 
-        if (preferences.dryRunMode || !token) {
-          const log = recordAuditLog({
+        if (preferences.dryRunMode) {
+          recordLog({
             actionType: 'MESSAGE_ARCHIVED',
-            description: `[DRY-RUN] Batch archival simulated for ${targetEmails.length} emails`,
+            description: `[DRY-RUN] Not archived: ${targetEmails.length} emails (Gmail unchanged)`,
             status: 'preview',
             details: { count: targetEmails.length },
           });
-          setAuditLogs((prev) => [log, ...prev]);
-          setEmails((prev) => prev.filter((e) => !emailIds.includes(e.id)));
+          archiveDryRunNotice(targetEmails.length);
           return;
         }
+        if (isActionBlocked() || !token) return;
 
-        try {
-          for (const email of targetEmails) {
+        const archivedIds: string[] = [];
+        let firstError: unknown = null;
+        for (const email of targetEmails) {
+          try {
             await archiveGmailMessage(token, email.id);
+            archivedIds.push(email.id);
+          } catch (err) {
+            firstError = err;
+            break;
           }
-          const log = recordAuditLog({
+        }
+        if (archivedIds.length > 0) {
+          recordLog({
             actionType: 'MESSAGE_ARCHIVED',
-            description: `Batch archived ${targetEmails.length} messages from inbox`,
+            description: `Batch archived ${archivedIds.length} of ${targetEmails.length} messages from inbox`,
             status: 'executed',
-            details: { count: targetEmails.length },
+            details: { count: archivedIds.length },
           });
-          setAuditLogs((prev) => [log, ...prev]);
-          setEmails((prev) => prev.filter((e) => !emailIds.includes(e.id)));
-        } catch (err: any) {
-          alert(`Failed during batch archive: ${err.message}`);
+          setEmails((prev) => prev.filter((e) => !archivedIds.includes(e.id)));
+        }
+        if (firstError) {
+          notify(`Archived ${archivedIds.length} of ${targetEmails.length}; stopped on error: ${errText(firstError)}`, 'error');
+        } else {
+          notify(`Archived ${archivedIds.length} messages in Gmail.`);
         }
       },
     });
   };
 
   const handleApplyLabel = async (email: EmailMessage, labelName: string) => {
-    if (preferences.dryRunMode || !token) {
-      const log = recordAuditLog({
+    if (preferences.dryRunMode) {
+      recordLog({
         actionType: 'LABEL_APPLIED',
-        description: `[DRY-RUN] Applied label "${labelName}" to "${email.subject}"`,
+        description: `[DRY-RUN] Would apply label "${labelName}" to "${email.subject}" (Gmail unchanged)`,
         messageId: email.id,
         status: 'preview',
       });
-      setAuditLogs((prev) => [log, ...prev]);
+      notify(`Dry run: label "${labelName}" was not applied.`, 'warn');
       return;
     }
+    if (isActionBlocked() || !token) return;
 
     try {
-      const labelMap = await ensureKairoLabels(token);
-      const labelId = labelMap[labelName];
-      if (labelId) {
-        await modifyGmailMessageLabels(token, email.id, [labelId], []);
-        const log = recordAuditLog({
-          actionType: 'LABEL_APPLIED',
-          description: `Applied label "${labelName}" in Gmail to "${email.subject}"`,
-          messageId: email.id,
-          status: 'executed',
-        });
-        setAuditLogs((prev) => [log, ...prev]);
+      const { labels, failures } = await ensureKairoLabels(token);
+      const labelId = labels[labelName];
+      if (!labelId) {
+        const reason = failures.find((f) => f.name === labelName)?.error ?? 'label does not exist';
+        notify(`Label "${labelName}" was not applied: ${reason}`, 'error');
+        return;
       }
-    } catch (err: any) {
-      alert(`Failed to apply label: ${err.message}`);
+      await modifyGmailMessageLabels(token, email.id, [labelId], []);
+      recordLog({
+        actionType: 'LABEL_APPLIED',
+        description: `Applied label "${labelName}" in Gmail to "${email.subject}"`,
+        messageId: email.id,
+        status: 'executed',
+      });
+      notify(`Applied "${labelName}" in Gmail.`);
+    } catch (err) {
+      notify(`Failed to apply label: ${errText(err)}`, 'error');
     }
+  };
+
+  // Mark read/unread and star/unstar: real Gmail label changes, reflected only after Gmail confirms.
+  const handleSetFlag = async (email: EmailMessage, flag: 'UNREAD' | 'STARRED', on: boolean) => {
+    if (isActionBlocked() || !token) return;
+    try {
+      await modifyGmailMessageLabels(token, email.id, on ? [flag] : [], on ? [] : [flag]);
+      const patch = (e: EmailMessage): EmailMessage => ({
+        ...e,
+        labelIds: on ? Array.from(new Set([...e.labelIds, flag])) : e.labelIds.filter((l) => l !== flag),
+        ...(flag === 'UNREAD' ? { isUnread: on } : { isStarred: on }),
+      });
+      setEmails((prev) => prev.map((e) => (e.id === email.id ? patch(e) : e)));
+      setSelectedEmail((prev) => (prev && prev.id === email.id ? patch(prev) : prev));
+    } catch (err) {
+      notify(`Could not update ${flag === 'UNREAD' ? 'read state' : 'star'}: ${errText(err)}`, 'error');
+    }
+  };
+
+  const loadThread = (threadId: string) => {
+    if (!token || !syncState.isOnline || offlineSavedAt !== null) {
+      return Promise.reject(new Error('Full thread is unavailable offline.'));
+    }
+    return getGmailThread(token, threadId);
+  };
+
+  // Gmail search results are returned to the caller; they never replace the inbox state.
+  const runGmailSearch = async (q: string): Promise<EmailMessage[]> => {
+    if (!token || !syncState.isOnline || offlineSavedAt !== null) {
+      throw new Error('Gmail search needs a live connection.');
+    }
+    const { messages } = await listGmailMessages(token, { q, maxResults: 25 });
+    const results = await Promise.allSettled(messages.slice(0, 15).map((m) => getGmailMessage(token, m.id)));
+    const fetched = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    if (fetched.length < Math.min(messages.length, 15)) {
+      notify(`Search: ${Math.min(messages.length, 15) - fetched.length} result(s) could not be loaded.`, 'warn');
+    }
+    const cache = loadClassificationCache();
+    return fetched.map((e) => (cache[e.id] ? { ...e, classification: cache[e.id] } : e));
   };
 
   const handleCreateDraft = async (
@@ -624,25 +805,16 @@ export default function App() {
     body: string,
     threadId: string
   ) => {
-    if (!token) {
-      const log = recordAuditLog({
-        actionType: 'DRAFT_CREATED',
-        description: `[SANDBOX] Created draft reply to ${to}: "${subject}"`,
-        threadId,
-        status: 'executed',
-      });
-      setAuditLogs((prev) => [log, ...prev]);
-      return;
+    if (!token || !syncState.isOnline || offlineSavedAt !== null) {
+      throw new Error('Not connected to Gmail: the draft was not created.');
     }
-
     await createGmailDraft(token, { to, subject, body, threadId });
-    const log = recordAuditLog({
+    recordLog({
       actionType: 'DRAFT_CREATED',
       description: `Created draft in Gmail to ${to}: "${subject}"`,
       threadId,
       status: 'executed',
     });
-    setAuditLogs((prev) => [log, ...prev]);
   };
 
   const handleSendMessage = async (
@@ -651,6 +823,9 @@ export default function App() {
     body: string,
     threadId: string
   ) => {
+    if (!token || !syncState.isOnline || offlineSavedAt !== null) {
+      throw new Error('Not connected to Gmail: the message was not sent.');
+    }
     return new Promise<void>((resolve, reject) => {
       setConfirmDialog({
         isOpen: true,
@@ -659,32 +834,24 @@ export default function App() {
         details: [`Recipient: ${to}`, `Subject: ${subject}`, `Excerpt: ${body.slice(0, 100)}...`],
         isDestructive: false,
         actionLabel: 'Confirm & Send',
+        // Cancelling must settle the promise or the composer stays stuck in "submitting".
+        onCancel: () => {
+          const cancelled = new Error('Send cancelled. Nothing was sent.');
+          cancelled.name = 'SendCancelled';
+          reject(cancelled);
+        },
         onConfirm: async () => {
           setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
-
-          if (!token) {
-            const log = recordAuditLog({
-              actionType: 'MESSAGE_SENT',
-              description: `[SANDBOX] Sent email to ${to}: "${subject}"`,
-              threadId,
-              status: 'executed',
-            });
-            setAuditLogs((prev) => [log, ...prev]);
-            resolve();
-            return;
-          }
-
           try {
             await sendGmailMessage(token, { to, subject, body, threadId });
-            const log = recordAuditLog({
+            recordLog({
               actionType: 'MESSAGE_SENT',
               description: `Sent email via Gmail to ${to}: "${subject}"`,
               threadId,
               status: 'executed',
             });
-            setAuditLogs((prev) => [log, ...prev]);
             resolve();
-          } catch (err: any) {
+          } catch (err) {
             reject(err);
           }
         },
@@ -737,7 +904,10 @@ export default function App() {
         new Set([...newPrefs.neverArchiveSenders, targetEmail.fromAddress.toLowerCase()])
       );
     }
-    newPrefs.senderCategoryOverrides[targetEmail.fromAddress.toLowerCase()] = newCategory;
+    newPrefs.senderCategoryOverrides = {
+      ...newPrefs.senderCategoryOverrides,
+      [targetEmail.fromAddress.toLowerCase()]: newCategory,
+    };
     setPreferences(newPrefs);
     saveUserPreferences(newPrefs);
 
@@ -775,7 +945,7 @@ export default function App() {
     } else if (action.actionType === 'apply_label') {
       const { emailId, labelName } = action.payload;
       const target = emails.find((e) => e.id === emailId);
-      if (target && labelName) handleApplyLabel(target, labelName);
+      if (target && labelName) await handleApplyLabel(target, labelName);
     } else if (action.actionType === 'open_thread') {
       const emailId = action.payload.emailId;
       const target = emails.find((e) => e.id === emailId);
@@ -783,538 +953,283 @@ export default function App() {
     }
   };
 
-  // Nav configuration (Refined Navigation Rail)
-  const navItems = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    {
-      id: 'priority',
-      label: 'Priority Inbox',
-      icon: ShieldAlert,
-      badge: emails.filter((e) => (e.classification?.priority ?? 3) <= 1).length,
-    },
-    { id: 'chat', label: 'Chat with KAIRO', icon: MessageSquare, isChat: true },
-    {
-      id: 'oss',
-      label: 'OSS Intelligence',
-      icon: GitPullRequest,
-      badge: ossItems.filter((i) => i.ossStatus === 'ACTION_REQUIRED').length,
-    },
-    { id: 'personal', label: 'Personal & Academic', icon: GraduationCap },
-    { id: 'career', label: 'Career', icon: Briefcase },
-    { id: 'all', label: 'All Mail', icon: Inbox },
-    { id: 'newsletters', label: 'Archive & Newsletters', icon: Newspaper },
-    { id: 'search', label: 'Search', icon: Search },
-    { id: 'history', label: 'Operations History', icon: History },
-    { id: 'settings', label: 'Settings', icon: Settings },
+  // Signed-out visitors get the welcome page only -- never the workspace shell.
+  if (connectionState === 'DISCONNECTED') {
+    return (
+      <WelcomeScreen
+        onSignIn={handleSignIn}
+        isSigningIn={isSigningIn}
+        authError={authError}
+        authConfigured={isAuthConfigured}
+      />
+    );
+  }
+
+  const priorityCount = emails.filter((e) => (e.classification?.priority ?? 3) <= 1).length;
+  const { groups: navGroups, more: navMore, note: navNote } = buildNavModel(priorityCount, mailboxProfile);
+  const flatNav = [...navGroups.flatMap((g) => g.items), ...navMore];
+  const activeLabel = flatNav.find((n) => n.id === activeTab)?.label ?? (activeTab === 'more' ? 'More' : 'KAIRO');
+
+  const commands: Command[] = [
+    ...navGroups.flatMap((g) =>
+      g.items.map((n) => ({ id: `go-${n.id}`, label: n.label, group: g.title, hint: `Go to · ${g.title}`, run: () => setActiveTab(n.id) }))
+    ),
+    ...navMore.map((n) => ({ id: `go-${n.id}`, label: n.label, group: 'More areas', hint: 'Go to · More areas', run: () => setActiveTab(n.id) })),
+    { id: 'sync', label: 'Sync mail now', group: 'Action', hint: 'Action', run: () => syncNow() },
+    { id: 'theme-light', label: 'Theme: light', group: 'Appearance', hint: 'Appearance', run: () => setTheme('light') },
+    { id: 'theme-dark', label: 'Theme: dark', group: 'Appearance', hint: 'Appearance', run: () => setTheme('dark') },
+    { id: 'devices', label: 'Manage devices', group: 'Account', hint: 'Account', run: () => setShowDevicesModal(true) },
   ];
 
+  const isAuthError = connectionState === 'AUTH_ERROR';
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--color-canvas)] text-[var(--color-text-primary)] font-sans antialiased">
-      {/* Refined Compact Navigation Rail */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 ${
-          isSidebarCollapsed ? 'w-16' : 'w-60'
-        } bg-[var(--color-surface-main)] border-r border-[var(--color-border)] flex flex-col transition-all duration-200 ease-in-out md:static ${
-          isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        }`}
-      >
-        {/* Brand Banner */}
-        <div className="h-16 px-4 border-b border-[var(--color-border)] flex items-center justify-between">
-          <div className="flex items-center gap-3 overflow-hidden">
-            <div className="w-7 h-7 bg-[var(--color-forest)] text-[var(--color-canvas)] font-editorial font-bold flex items-center justify-center text-sm shrink-0">
-              K
-            </div>
-            {!isSidebarCollapsed && (
-              <div>
-                <span className="font-editorial text-xl font-normal text-[var(--color-text-primary)] tracking-wide leading-none block">
-                  KAIRO
-                </span>
-                <span className="font-mono-tech text-[10px] text-[var(--color-text-secondary)] uppercase tracking-wider block mt-0.5">
-                  The Archive
-                </span>
-              </div>
-            )}
-          </div>
+    <div className="flex h-dvh w-screen overflow-hidden bg-[var(--color-canvas)] text-[var(--color-text-primary)] font-sans antialiased">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
 
-          <div className="flex items-center">
-            <button
-              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              className="hidden md:flex p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-              title={isSidebarCollapsed ? 'Expand rail' : 'Collapse rail'}
-            >
-              {isSidebarCollapsed ? <PanelLeft className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
-            </button>
-            <button
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="md:hidden text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] p-1"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      {isMobileMenuOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setIsMobileMenuOpen(false)}
+          className="kairo-overlay fixed inset-0 z-30 bg-black/45 md:hidden"
+        />
+      )}
 
-        {/* Real Status Badge Strip */}
-        {!isSidebarCollapsed && (
-          <div className="px-4 py-2 border-b border-[var(--color-border)] flex items-center justify-between text-[10px] font-mono-tech text-[var(--color-text-secondary)] bg-[var(--color-surface-secondary)]/50">
-            <div className="flex items-center gap-1.5 truncate">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  connectionState === 'LIVE_CONNECTED'
-                    ? 'bg-[var(--color-forest)]'
-                    : connectionState === 'SANDBOX_ACTIVE'
-                    ? 'bg-[var(--color-brass)]'
-                    : 'bg-[var(--color-oxide)]'
-                }`}
-              />
-              <span className="truncate">
-                {connectionState === 'LIVE_CONNECTED'
-                  ? 'Live Gmail'
-                  : connectionState === 'SANDBOX_ACTIVE'
-                  ? 'Sandbox'
-                  : 'Disconnected'}
-              </span>
-            </div>
-            {preferences.dryRunMode && (
-              <span className="text-[10px] text-[var(--color-brass)] font-semibold uppercase">
-                Dry-run
-              </span>
-            )}
-          </div>
-        )}
+      <Sidebar
+        groups={navGroups}
+        more={navMore}
+        note={navNote}
+        activeTab={activeTab}
+        collapsed={isSidebarCollapsed}
+        mobileOpen={isMobileMenuOpen}
+        inert={isMobileViewport && !isMobileMenuOpen}
+        onSelect={(id) => {
+          setActiveTab(id);
+          setIsMobileMenuOpen(false);
+        }}
+        onToggleCollapsed={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
+        onOpenCommandMenu={() => setShowCommandMenu(true)}
+        account={user ? { name: user.displayName || 'Signed in', email: user.email || '' } : null}
+        onSignOut={handleSignOut}
+      />
 
-        {/* Navigation Rail Items */}
-        <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`w-full flex items-center ${
-                  isSidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2 text-xs transition-colors ${
-                  isActive
-                    ? 'bg-[var(--color-surface-secondary)] text-[var(--color-text-primary)] font-semibold border-l-2 border-[var(--color-forest)]'
-                    : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]'
-                }`}
-                title={isSidebarCollapsed ? item.label : undefined}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive ? 'text-[var(--color-forest)]' : 'text-[var(--color-text-secondary)]'
-                    }`}
-                  />
-                  {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
-                </div>
-
-                {!isSidebarCollapsed && item.badge !== undefined && item.badge > 0 && (
-                  <span className="font-mono-tech text-[10px] text-[var(--color-text-secondary)]">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Footer Actions & Rail Controls */}
-        <div className="p-3 border-t border-[var(--color-border)] bg-[var(--color-surface-main)] space-y-2">
-          {/* Usability Testing Suite Launcher */}
-          {!isSidebarCollapsed ? (
-            <button
-              onClick={() => setShowUsabilityTestingModal(true)}
-              className="w-full py-1.5 px-2 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] hover:border-[var(--color-forest)] text-[var(--color-text-primary)] text-xs flex items-center justify-center gap-1.5 transition-colors font-medium"
-            >
-              <FlaskConical className="w-3.5 h-3.5 text-[var(--color-forest)]" />
-              <span>Usability Testing Suite</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => setShowUsabilityTestingModal(true)}
-              className="w-full p-2 flex items-center justify-center text-[var(--color-forest)] hover:bg-[var(--color-surface-secondary)]"
-              title="Launch Usability Testing Suite"
-            >
-              <FlaskConical className="w-4 h-4" />
-            </button>
-          )}
-
-          {/* Theme Switcher */}
-          {!isSidebarCollapsed && (
-            <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)] px-1">
-              <span className="text-[11px] font-mono-tech">Theme</span>
-              <button
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                className="p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] flex items-center gap-1 text-[11px] font-mono-tech"
-              >
-                {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                <span className="capitalize">{theme}</span>
-              </button>
-            </div>
-          )}
-
-          {/* Account Profile / Disconnect */}
-          {user ? (
-            <div className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between'} text-xs pt-1`}>
-              {!isSidebarCollapsed && (
-                <div className="truncate pr-2">
-                  <div className="font-medium text-[var(--color-text-primary)] truncate text-xs">
-                    {user.displayName || 'Joel Jigo'}
-                  </div>
-                  <div className="text-[10px] text-[var(--color-text-secondary)] font-mono-tech truncate">
-                    {user.email}
-                  </div>
-                </div>
-              )}
-              <button
-                onClick={handleSignOut}
-                className="p-1.5 text-[var(--color-text-secondary)] hover:text-[var(--color-oxide)]"
-                title="Disconnect Account"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            !isSidebarCollapsed && (
-              <div className="space-y-1 pt-1">
-                <button
-                  onClick={handleSignIn}
-                  disabled={isSigningIn}
-                  className="w-full py-1.5 px-2 bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium text-xs flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity disabled:opacity-50"
-                >
-                  <Shield className="w-3.5 h-3.5" />
-                  <span>{isSigningIn ? 'Connecting...' : 'Connect Gmail'}</span>
-                </button>
-              </div>
-            )
-          )}
-        </div>
-      </aside>
-
-      {/* Main Workspace Frame */}
-      <main className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-[var(--color-canvas)]">
-        {/* Top Header Rail */}
-        <header className="h-16 px-6 border-b border-[var(--color-border)] bg-[var(--color-surface-main)] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-canvas)] px-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               onClick={() => setIsMobileMenuOpen(true)}
-              className="md:hidden text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] p-1"
+              aria-label="Open navigation menu"
+              aria-expanded={isMobileMenuOpen}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] md:hidden"
             >
-              <Menu className="w-5 h-5" />
+              <List className="h-5 w-5" aria-hidden />
             </button>
-
-            <div className="text-xs text-[var(--color-text-secondary)] flex items-center gap-2">
-              <span className="font-editorial text-lg text-[var(--color-text-primary)]">
-                {navItems.find((n) => n.id === activeTab)?.label}
-              </span>
-              <span>/</span>
-              <span className="font-mono-tech text-[11px] text-[var(--color-text-secondary)]">
-                {connectionState === 'LIVE_CONNECTED'
-                  ? `Live: ${gmailProfile?.emailAddress || user?.email || 'Authenticated'} · ${gmailProfile ? `${gmailProfile.messagesTotal.toLocaleString()} messages` : 'Verified'}`
-                  : connectionState === 'SANDBOX_ACTIVE'
-                  ? 'Archive Sandbox · Demo Data'
-                  : connectionState === 'CONNECTING'
-                  ? 'Connecting to Gmail...'
-                  : 'Disconnected'}
-              </span>
-            </div>
+            <h1 className="truncate text-base font-semibold tracking-tight">{activeLabel}</h1>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Multi-Device Management Quick Launch */}
+          <div className="flex min-w-0 items-center gap-2">
+            <StatusChip
+              connectionState={connectionState}
+              account={gmailProfile?.emailAddress || user?.email || null}
+              messagesTotal={gmailProfile ? gmailProfile.messagesTotal : null}
+              offlineSavedAt={offlineSavedAt}
+            />
             <button
               onClick={() => setShowDevicesModal(true)}
-              className="px-2.5 py-1 text-xs border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-forest)] transition-colors flex items-center gap-1 font-mono-tech"
-              title="Manage Authorized Devices"
+              aria-label="Manage devices"
+              title="Manage devices"
+              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] sm:flex"
             >
-              <Smartphone className="w-3 h-3 text-[var(--color-forest)]" />
-              <span className="hidden sm:inline">Devices</span>
+              <DeviceMobile className="h-5 w-5" aria-hidden />
             </button>
-
-            {/* Usability Testing Quick Launch */}
-            <button
-              onClick={() => setShowUsabilityTestingModal(true)}
-              className="px-2.5 py-1 text-xs border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-forest)] transition-colors flex items-center gap-1 font-mono-tech"
-            >
-              <FlaskConical className="w-3 h-3 text-[var(--color-forest)]" />
-              <span className="hidden sm:inline">Testing Mode</span>
-            </button>
-
             {connectionState === 'LIVE_CONNECTED' && (
               <button
                 onClick={() => token && loadRealGmailData(token)}
                 disabled={isSyncing}
-                className="px-3 py-1 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] hover:opacity-90 flex items-center gap-1.5 transition-opacity disabled:opacity-50"
+                aria-label={isSyncing ? 'Syncing' : 'Sync now'}
+                title="Sync now"
+                className="flex h-9 shrink-0 items-center gap-2 rounded-md bg-[var(--color-surface-secondary)] px-2.5 text-sm font-semibold hover:bg-[var(--color-surface-hover)] disabled:opacity-60 sm:px-3"
               >
-                <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync Live'}</span>
-              </button>
-            )}
-
-            {isDemoMode && (
-              <button
-                onClick={() => {
-                  setIsDemoMode(false);
-                  if (token && user) verifyAndLoadGmail(token, user);
-                }}
-                className="px-2.5 py-1 text-xs border border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-forest)] font-mono-tech"
-              >
-                Switch to Live
+                <ArrowsClockwise className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden />
+                <span className="hidden sm:inline">{isSyncing ? 'Syncing' : 'Sync'}</span>
               </button>
             )}
           </div>
         </header>
 
-        {/* Cross-Platform Offline & Synchronization Banner */}
         <OfflineSyncBanner
           isOnline={syncState.isOnline}
           lastSyncedTimestamp={syncState.lastSyncedTimestamp}
           pendingQueueCount={syncState.pendingQueue.length}
-          onManualSync={() => {
-            if (token) loadRealGmailData(token);
-            else loadDemoData();
-          }}
+          onManualSync={syncNow}
           isSyncing={isSyncing}
+          cachedSavedAt={offlineSavedAt}
         />
 
-        {/* Main Content Area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-8 pb-24 md:pb-8">
-          {connectionState === 'DISCONNECTED' ? (
-            /* Disconnected Welcome & Connect Screen */
-            <div className="max-w-lg mx-auto my-16 p-8 bg-[var(--color-surface-main)] border border-[var(--color-border)] text-center space-y-6">
-              <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-forest)]">
-                KAIRO · Personal Email Intelligence
-              </span>
-              <h2 className="font-editorial text-3xl text-[var(--color-text-primary)] font-normal">
-                Connect your correspondence archive.
-              </h2>
-              <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                KAIRO requires authorized read and label modification permissions to prioritize important emails, organize open-source activity, and draft responses.
-              </p>
-
-              {authError && (
-                <div className="p-3 bg-[var(--color-surface-secondary)] border border-[var(--color-oxide)] text-xs text-[var(--color-oxide)] flex items-center gap-2 text-left font-mono-tech">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 py-6 pb-28 outline-none sm:px-8 md:pb-8">
+          <div className="mx-auto max-w-[1280px]">
+            {isAuthError && authError && activeTab !== 'overview' && (
+              <div role="alert" className="mb-6 flex flex-col gap-2 rounded-lg bg-[var(--color-surface-main)] p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <span className="flex items-start gap-2">
+                  <WarningCircle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-error)]" aria-hidden />
                   <span>{authError}</span>
-                </div>
-              )}
-
-              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                </span>
                 <button
-                  onClick={handleSignIn}
-                  disabled={isSigningIn}
-                  className="px-5 py-2.5 bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium text-xs flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50"
+                  onClick={() => setActiveTab('overview')}
+                  className="inline-flex h-9 shrink-0 items-center self-start rounded-md bg-[var(--color-surface-secondary)] px-3 font-semibold hover:bg-[var(--color-surface-hover)] sm:self-auto"
                 >
-                  <Shield className="w-4 h-4" />
-                  <span>{isSigningIn ? 'Connecting to Google...' : 'Authorize Gmail Account'}</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setIsDemoMode(true);
-                    setConnectionState('SANDBOX_ACTIVE');
-                    loadDemoData();
-                  }}
-                  className="px-4 py-2.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-text-primary)] text-xs hover:border-[var(--color-forest)]"
-                >
-                  Explore Archive Sandbox
+                  See options
                 </button>
               </div>
-            </div>
-          ) : (
-            <>
-              {authError && connectionState === 'AUTH_ERROR' && (
-                <div className="mb-6 p-4 bg-[var(--color-surface-main)] border border-[var(--color-oxide)] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-[var(--color-oxide)] font-mono-tech">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{authError}</span>
-                  </div>
-                  <button
-                    onClick={handleSignIn}
-                    disabled={isSigningIn}
-                    className="px-3 py-1.5 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-mono-tech hover:opacity-90 shrink-0 self-start sm:self-auto"
-                  >
-                    {isSigningIn ? 'Connecting...' : 'Re-authorize Account'}
-                  </button>
-                </div>
-              )}
-              {activeTab === 'overview' && (
-                <OverviewView
-                  emails={emails}
-                  ossItems={ossItems}
-                  briefing={briefing}
-                  isGeneratingBriefing={isGeneratingBriefing}
-                  onRefreshBriefing={() =>
-                    generateBriefingForEmails(emails, user?.email || undefined)
-                  }
-                  onSelectEmail={setSelectedEmail}
-                  onNavigateTab={setActiveTab}
-                  dryRunMode={preferences.dryRunMode}
-                  isDemoMode={isDemoMode}
-                  onSync={() => {
-                    if (token) loadRealGmailData(token);
-                    else loadDemoData();
-                  }}
-                  isSyncing={isSyncing}
-                  userName={user?.displayName?.split(' ')[0] || 'Joel'}
-                />
-              )}
+            )}
 
-              {activeTab === 'priority' && (
-                <PriorityInboxView
-                  emails={emails}
-                  onSelectEmail={setSelectedEmail}
-                  onOpenReply={setReplyingEmail}
-                  onOpenCorrection={setCorrectingEmail}
-                  onArchiveEmail={handleArchiveEmail}
-                />
-              )}
+            {activeTab === 'overview' && (
+              <OverviewView
+                emails={emails}
+                ossItems={ossItems}
+                briefing={briefing}
+                isGeneratingBriefing={isGeneratingBriefing}
+                onRefreshBriefing={() => generateBriefingForEmails(emails, user?.email || undefined)}
+                onSelectEmail={setSelectedEmail}
+                onNavigateTab={setActiveTab}
+                dryRunMode={preferences.dryRunMode}
+                onSync={syncNow}
+                isSyncing={isSyncing}
+                userName={user?.displayName?.split(' ')[0] || 'there'}
+                authError={authError}
+                isAuthError={isAuthError}
+                onSignIn={handleSignIn}
+                isSigningIn={isSigningIn}
+              />
+            )}
 
-              {activeTab === 'chat' && (
-                <ChatWithKairoView
-                  emails={emails}
-                  userEmail={user?.email || null}
-                  preferences={preferences}
-                  onOpenEmail={setSelectedEmail}
-                  onExecuteAction={handleExecuteChatAction}
-                />
-              )}
+            {activeTab === 'priority' && (
+              <PriorityInboxView
+                emails={emails}
+                onSelectEmail={setSelectedEmail}
+                onOpenReply={setReplyingEmail}
+                onOpenCorrection={setCorrectingEmail}
+                onArchiveEmail={handleArchiveEmail}
+                onSync={syncNow}
+                isSyncing={isSyncing}
+              />
+            )}
 
-              {activeTab === 'oss' && (
-                <OSSIntelligenceView
-                  ossItems={ossItems}
-                  onSelectEmail={setSelectedEmail}
-                />
-              )}
+            {activeTab === 'chat' && (
+              <ChatWithKairoView
+                key={user?.uid ?? 'signed-out'}
+                emails={emails}
+                userEmail={user?.email || null}
+                preferences={preferences}
+                onOpenEmail={setSelectedEmail}
+                onExecuteAction={handleExecuteChatAction}
+                onOpenAiSettings={() => setActiveTab('settings')}
+              />
+            )}
 
-              {activeTab === 'personal' && (
-                <PersonalAcademicView
-                  emails={emails}
-                  onSelectEmail={setSelectedEmail}
-                  onOpenReply={setReplyingEmail}
-                />
-              )}
+            {activeTab === 'oss' && (
+              <OSSIntelligenceView ossItems={ossItems} onSelectEmail={setSelectedEmail} onSync={syncNow} isSyncing={isSyncing} />
+            )}
 
-              {activeTab === 'career' && (
-                <CareerView
-                  emails={emails}
-                  onSelectEmail={setSelectedEmail}
-                  onOpenReply={setReplyingEmail}
-                />
-              )}
+            {activeTab === 'personal' && (
+              <PersonalAcademicView
+                emails={emails}
+                onSelectEmail={setSelectedEmail}
+                onOpenReply={setReplyingEmail}
+                onSync={syncNow}
+                isSyncing={isSyncing}
+              />
+            )}
 
-              {activeTab === 'all' && (
-                <AllMailView
-                  emails={emails}
-                  onSelectEmail={setSelectedEmail}
-                  onBatchArchive={handleBatchArchive}
-                  onOpenCorrection={setCorrectingEmail}
-                  onSearchQuerySubmit={async (q) => {
-                    if (token) {
-                      setIsSyncing(true);
-                      try {
-                        const { messages } = await listGmailMessages(token, { q, maxResults: 30 });
-                        const fetched: EmailMessage[] = [];
-                        for (const m of messages.slice(0, 15)) {
-                          try {
-                            const em = await getGmailMessage(token, m.id);
-                            fetched.push(em);
-                          } catch {}
-                        }
-                        setEmails(fetched);
-                      } finally {
-                        setIsSyncing(false);
-                      }
-                    }
-                  }}
-                />
-              )}
+            {activeTab === 'career' && (
+              <CareerView
+                emails={emails}
+                onSelectEmail={setSelectedEmail}
+                onOpenReply={setReplyingEmail}
+                onSync={syncNow}
+                isSyncing={isSyncing}
+              />
+            )}
 
-              {activeTab === 'newsletters' && (
-                <NewslettersView
-                  emails={emails}
-                  onSelectEmail={setSelectedEmail}
-                  onBatchArchive={handleBatchArchive}
-                  dryRunMode={preferences.dryRunMode}
-                />
-              )}
+            {activeTab === 'all' && (
+              <AllMailView
+                emails={emails}
+                onSelectEmail={setSelectedEmail}
+                onBatchArchive={handleBatchArchive}
+                onOpenCorrection={setCorrectingEmail}
+                onSync={syncNow}
+                isSyncing={isSyncing}
+              />
+            )}
 
-              {activeTab === 'history' && (
-                <AuditLogView
-                  logs={auditLogs}
-                  onClearLogs={() => {
-                    localStorage.removeItem('kairo_audit_log_v1');
-                    setAuditLogs([]);
-                  }}
-                />
-              )}
+            {activeTab === 'newsletters' && (
+              <NewslettersView
+                emails={emails}
+                onSelectEmail={setSelectedEmail}
+                onBatchArchive={handleBatchArchive}
+                dryRunMode={preferences.dryRunMode}
+                onSync={syncNow}
+                isSyncing={isSyncing}
+              />
+            )}
 
-              {activeTab === 'search' && (
-                <SmartSearchView
-                  emails={emails}
-                  onSelectEmail={setSelectedEmail}
-                  onExecuteGmailQuery={async (q) => {
-                    if (token) {
-                      setIsSyncing(true);
-                      try {
-                        const { messages } = await listGmailMessages(token, { q, maxResults: 25 });
-                        const fetched: EmailMessage[] = [];
-                        for (const m of messages.slice(0, 15)) {
-                          try {
-                            const em = await getGmailMessage(token, m.id);
-                            fetched.push(em);
-                          } catch {}
-                        }
-                        setEmails(fetched);
-                      } finally {
-                        setIsSyncing(false);
-                      }
-                    }
-                  }}
-                />
-              )}
+            {activeTab === 'history' && (
+              <AuditLogView
+                logs={auditLogs}
+                onClearLogs={() =>
+                  setConfirmDialog({
+                    isOpen: true,
+                    title: 'Clear activity log',
+                    description: `Permanently delete all ${auditLogs.length} recorded operations from this device? This cannot be undone. Gmail itself is not affected.`,
+                    actionLabel: 'Clear log',
+                    isDestructive: true,
+                    onConfirm: () => {
+                      clearAuditLog();
+                      setAuditLogs([]);
+                      setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
+                    },
+                  })
+                }
+              />
+            )}
 
-              {activeTab === 'settings' && (
-                <SettingsView
-                  preferences={preferences}
-                  onUpdatePreferences={(newPrefs) => {
-                    setPreferences(newPrefs);
-                    saveUserPreferences(newPrefs);
-                  }}
-                  onProvisionLabels={handleProvisionLabels}
-                  isProvisioningLabels={isProvisioningLabels}
-                  userEmail={user?.email || null}
-                  onSignOut={handleSignOut}
-                  isDemoMode={isDemoMode}
-                  onToggleDemoMode={() => {
-                    const next = !isDemoMode;
-                    setIsDemoMode(next);
-                    if (!next && token && user) verifyAndLoadGmail(token, user);
-                    else loadDemoData();
-                  }}
-                  theme={theme}
-                  onToggleTheme={setTheme}
-                />
-              )}
+            {activeTab === 'search' && (
+              <SmartSearchView emails={emails} onSelectEmail={setSelectedEmail} onExecuteGmailQuery={runGmailSearch} />
+            )}
 
-              {activeTab === 'more' && (
-                <MobileMoreHubView
-                  onNavigateTab={setActiveTab}
-                  onOpenDevices={() => setShowDevicesModal(true)}
-                  onOpenBiometrics={() => setShowBiometricModal(true)}
-                  onOpenUsabilityTesting={() => setShowUsabilityTestingModal(true)}
-                  userEmail={user?.email || null}
-                />
-              )}
-            </>
-          )}
-        </div>
-      </main>
+            {activeTab === 'settings' && (
+              <SettingsView
+                preferences={preferences}
+                onUpdatePreferences={(newPrefs) => {
+                  setPreferences(newPrefs);
+                  saveUserPreferences(newPrefs);
+                }}
+                onProvisionLabels={handleProvisionLabels}
+                isProvisioningLabels={isProvisioningLabels}
+                userEmail={user?.email || null}
+                onSignOut={handleSignOut}
+                theme={theme}
+                onToggleTheme={setTheme}
+                onOpenUsabilityTesting={() => setShowUsabilityTestingModal(true)}
+              />
+            )}
+
+            {activeTab === 'more' && (
+              <MobileMoreHubView
+                onNavigateTab={setActiveTab}
+                onOpenDevices={() => setShowDevicesModal(true)}
+                focusItems={[...(navGroups.find((g) => g.title === 'Focus')?.items ?? []), ...navMore]}
+                userEmail={user?.email || null}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      {showCommandMenu && <CommandMenu commands={commands} onClose={() => setShowCommandMenu(false)} />}
 
       {/* Mobile Bottom Navigation Bar (Home, Inbox, Chat, OSS, More) */}
       <MobileBottomNav
@@ -1332,14 +1247,6 @@ export default function App() {
         idTokenFetcher={async () => (user ? user.getIdToken() : null)}
       />
 
-      {/* Biometric Authentication Enrollment Modal */}
-      <BiometricAuthModal
-        isOpen={showBiometricModal}
-        onSuccess={() => setShowBiometricModal(false)}
-        onCancel={() => setShowBiometricModal(false)}
-        isEnrolling={true}
-      />
-
       {/* Modals */}
       <ThreadDetailModal
         email={selectedEmail}
@@ -1352,6 +1259,9 @@ export default function App() {
         onOpenCorrection={(email) => setCorrectingEmail(email)}
         onArchive={(email) => handleArchiveEmail(email)}
         onApplyLabel={(email, lbl) => handleApplyLabel(email, lbl)}
+        onSetFlag={handleSetFlag}
+        onLoadThread={loadThread}
+        actionsDisabled={!syncState.isOnline || offlineSavedAt !== null}
       />
 
       <ReplyComposerModal
@@ -1386,19 +1296,39 @@ export default function App() {
         isDestructive={confirmDialog.isDestructive}
         details={confirmDialog.details}
         onConfirm={confirmDialog.onConfirm}
-        onCancel={() => setConfirmDialog((prev) => ({ ...prev, isOpen: false }))}
+        onCancel={() => {
+          confirmDialog.onCancel?.();
+          setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
+        }}
       />
+
+      {notice && (
+        <div
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+          className="kairo-dialog fixed bottom-24 left-4 right-4 z-[70] flex items-start gap-2 rounded-lg bg-[var(--color-surface-elevated)] p-3 text-sm shadow-xl dark:border dark:border-[var(--color-border)] sm:left-auto sm:max-w-sm md:bottom-6"
+        >
+          {notice.tone === 'ok' ? (
+            <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-success)]" aria-hidden />
+          ) : (
+            <WarningCircle
+              className={`mt-0.5 h-5 w-5 shrink-0 ${notice.tone === 'error' ? 'text-[var(--color-error)]' : 'text-[var(--color-warning)]'}`}
+              aria-hidden
+            />
+          )}
+          <span className="flex-1 leading-snug">{notice.text}</span>
+          <button
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss notification"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-[var(--color-surface-hover)]"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      )}
 
       <UsabilityTestingModule
         isOpen={showUsabilityTestingModal}
         onClose={() => setShowUsabilityTestingModal(false)}
-        isDemoMode={isDemoMode}
-        onToggleDemoMode={() => {
-          const next = !isDemoMode;
-          setIsDemoMode(next);
-          if (!next && token && user) verifyAndLoadGmail(token, user);
-          else loadDemoData();
-        }}
         userEmail={user?.email || null}
         onConnectGmail={handleSignIn}
         onNavigateTab={setActiveTab}

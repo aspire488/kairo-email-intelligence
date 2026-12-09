@@ -1,17 +1,22 @@
 import React from 'react';
-import { Briefcase, AlertCircle, ExternalLink, Reply, ChevronRight } from 'lucide-react';
+import { ArrowBendUpLeft, ArrowSquareOut, Briefcase, CaretRight, WarningCircle } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
+import { EmptyState } from '../components/EmptyState.tsx';
 
 interface CareerViewProps {
   emails: EmailMessage[];
   onSelectEmail: (email: EmailMessage) => void;
   onOpenReply: (email: EmailMessage) => void;
+  onSync?: () => void;
+  isSyncing?: boolean;
 }
 
 export const CareerView: React.FC<CareerViewProps> = ({
   emails,
   onSelectEmail,
   onOpenReply,
+  onSync,
+  isSyncing,
 }) => {
   const careerEmails = emails.filter((e) => e.classification?.category === 'CAREER');
 
@@ -21,10 +26,10 @@ export const CareerView: React.FC<CareerViewProps> = ({
       <header className="border-b border-[var(--color-border)] pb-6 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
           <div>
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
               Professional Opportunities
             </span>
-            <h1 className="font-editorial text-4xl text-[var(--color-text-primary)] font-normal mt-0.5">
+            <h1 className="font-editorial text-2xl sm:text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
               Career & Recruitment
             </h1>
             <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1 max-w-2xl">
@@ -39,7 +44,7 @@ export const CareerView: React.FC<CareerViewProps> = ({
       </header>
 
       {/* List */}
-      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] divide-y divide-[var(--color-border)] rounded-lg">
         {careerEmails.length > 0 ? (
           careerEmails.map((email) => (
             <div
@@ -49,14 +54,14 @@ export const CareerView: React.FC<CareerViewProps> = ({
             >
               <div className="space-y-1.5 flex-1 min-w-0">
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="font-mono-tech text-[11px] text-[var(--color-forest)] font-medium">
+                  <span className="font-mono-tech text-xs text-[var(--color-forest)] font-medium">
                     OPPORTUNITY
                   </span>
                   <span className="text-[var(--color-border)]">·</span>
                   <span className="font-medium text-[var(--color-text-primary)] truncate">
                     {email.fromName}
                   </span>
-                  <span className="text-[var(--color-text-secondary)] font-mono-tech text-[11px] truncate">
+                  <span className="text-[var(--color-text-secondary)] font-mono-tech text-xs truncate">
                     &lt;{email.fromAddress}&gt;
                   </span>
                 </div>
@@ -71,14 +76,14 @@ export const CareerView: React.FC<CareerViewProps> = ({
 
                 {email.classification?.action && (
                   <div className="pt-1 flex items-center gap-1.5 text-xs text-[var(--color-oxide)] font-medium">
-                    <AlertCircle className="w-3.5 h-3.5" />
+                    <WarningCircle className="w-3.5 h-3.5" />
                     <span>{email.classification.action}</span>
                   </div>
                 )}
               </div>
 
               <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-3 shrink-0">
-                <span className="font-mono-tech text-[11px] text-[var(--color-text-secondary)]">
+                <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
                   {new Date(email.date).toLocaleDateString(undefined, {
                     month: 'short',
                     day: 'numeric',
@@ -89,20 +94,22 @@ export const CareerView: React.FC<CareerViewProps> = ({
                     e.stopPropagation();
                     onOpenReply(email);
                   }}
-                  className="px-3 py-1 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 transition-opacity flex items-center gap-1"
+                  className="px-3 py-1 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 transition-opacity flex items-center gap-1 rounded-md"
                 >
-                  <Reply className="w-3.5 h-3.5" />
-                  <span>Draft Reply</span>
+                  <ArrowBendUpLeft className="w-3.5 h-3.5" />
+                  <span>Draft reply</span>
                 </button>
               </div>
             </div>
           ))
         ) : (
-          <div className="p-12 text-center text-[var(--color-text-secondary)]">
-            <p className="font-editorial text-xl italic text-[var(--color-text-primary)]">
-              No active career inquiries recorded.
-            </p>
-          </div>
+          <EmptyState
+          title="No career mail yet"
+          body="Recruiter messages, interviews and offers will appear here after your next sync."
+          actionLabel="Sync now"
+          onAction={onSync}
+          busy={isSyncing}
+          />
         )}
       </div>
     </div>

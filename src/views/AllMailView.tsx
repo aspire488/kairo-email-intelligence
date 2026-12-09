@@ -1,14 +1,7 @@
 import React, { useState } from 'react';
-import {
-  Search,
-  Archive,
-  CheckSquare,
-  Square,
-  ExternalLink,
-  Sliders,
-  Filter,
-} from 'lucide-react';
+import { Archive, ArrowSquareOut, CheckSquare, Funnel, MagnifyingGlass, SlidersHorizontal, Square } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
+import { EmptyState } from '../components/EmptyState.tsx';
 
 interface AllMailViewProps {
   emails: EmailMessage[];
@@ -16,6 +9,8 @@ interface AllMailViewProps {
   onBatchArchive: (emailIds: string[]) => void;
   onOpenCorrection: (email: EmailMessage) => void;
   onSearchQuerySubmit?: (query: string) => void;
+  onSync?: () => void;
+  isSyncing?: boolean;
 }
 
 export const AllMailView: React.FC<AllMailViewProps> = ({
@@ -24,6 +19,8 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
   onBatchArchive,
   onOpenCorrection,
   onSearchQuerySubmit,
+  onSync,
+  isSyncing,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -69,10 +66,10 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
       <header className="border-b border-[var(--color-border)] pb-6 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
           <div>
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
               Complete Ledger
             </span>
-            <h1 className="font-editorial text-4xl text-[var(--color-text-primary)] font-normal mt-0.5">
+            <h1 className="font-editorial text-2xl sm:text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
               All Communications
             </h1>
             <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1 max-w-2xl">
@@ -84,7 +81,7 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
             {selectedIds.size > 0 && (
               <button
                 onClick={handleArchiveSelected}
-                className="px-3.5 py-1.5 text-xs font-medium bg-[var(--color-forest)] text-[var(--color-canvas)] hover:opacity-90 transition-opacity flex items-center gap-1.5"
+                className="px-3.5 py-1.5 text-xs font-medium bg-[var(--color-forest)] text-[var(--color-canvas)] hover:opacity-90 transition-opacity flex items-center gap-1.5 rounded-md"
               >
                 <Archive className="w-3.5 h-3.5" />
                 <span>Archive ({selectedIds.size})</span>
@@ -93,16 +90,16 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
           </div>
         </div>
 
-        {/* Filter controls & Search */}
+        {/* Filter controls and search */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mt-6">
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-xs">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-xs rounded-lg">
             {['ALL', 'CRITICAL', 'IMPORTANT', 'OSS', 'CAREER', 'ACADEMIC', 'NEWSLETTER', 'PROMOTION'].map((cat) => (
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
                 className={`px-3 py-1 text-xs transition-colors ${
                   selectedCategory === cat
-                    ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium shadow-xs'
+                    ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium '
                     : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
@@ -112,22 +109,22 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
           </div>
 
           <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]" />
+            <MagnifyingGlass className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search all..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[var(--color-surface-main)] border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-forest)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]"
+              placeholder="Search all mail"
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[var(--color-surface-main)] border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-forest)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] rounded-md"
             />
           </div>
         </div>
       </header>
 
       {/* Table-Like Editorial List */}
-      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] divide-y divide-[var(--color-border)] rounded-lg">
         {/* Table Header Row */}
-        <div className="p-3 bg-[var(--color-surface-secondary)]/50 flex items-center gap-4 text-xs font-mono-tech text-[var(--color-text-secondary)]">
+        <div className="p-3 bg-[var(--color-surface-secondary)]/50 flex items-center gap-4 text-xs font-mono-tech text-[var(--color-text-secondary)] rounded-lg">
           <button
             onClick={toggleSelectAll}
             className="text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
@@ -172,7 +169,7 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
                   )}
                 </div>
 
-                <div className="w-32 font-mono-tech text-[11px] truncate">
+                <div className="w-32 font-mono-tech text-xs truncate">
                   <span
                     className={
                       isCritical
@@ -182,7 +179,7 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
                         : 'text-[var(--color-text-secondary)]'
                     }
                   >
-                    P{email.classification?.priority ?? 1} · {email.classification?.category || 'DIRECT'}
+                    {email.classification ? `P${email.classification.priority} · ${email.classification.category}` : 'Unsorted'}
                   </span>
                 </div>
 
@@ -194,12 +191,12 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
                   <span className="font-medium text-[var(--color-text-primary)]">
                     {email.subject}
                   </span>
-                  <span className="text-[var(--color-text-secondary)] ml-2 text-[11px] truncate">
+                  <span className="text-[var(--color-text-secondary)] ml-2 text-xs truncate">
                     — {email.snippet}
                   </span>
                 </div>
 
-                <div className="w-24 font-mono-tech text-[11px] text-[var(--color-text-secondary)] text-right shrink-0">
+                <div className="w-24 font-mono-tech text-xs text-[var(--color-text-secondary)] text-right shrink-0">
                   {new Date(email.date).toLocaleDateString(undefined, {
                     month: 'short',
                     day: 'numeric',
@@ -209,11 +206,13 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
             );
           })
         ) : (
-          <div className="p-12 text-center text-[var(--color-text-secondary)]">
-            <p className="font-editorial text-xl italic text-[var(--color-text-primary)]">
-              No communications found.
-            </p>
-          </div>
+          <EmptyState
+          title="No mail to show"
+          body="Reviewed messages will appear here after your next sync, or clear the filters if you have set any."
+          actionLabel="Sync now"
+          onAction={onSync}
+          busy={isSyncing}
+          />
         )}
       </div>
     </div>

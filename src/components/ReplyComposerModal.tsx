@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { X, Send, FileEdit, CheckCircle2 } from 'lucide-react';
+import { CheckCircle, NotePencil, PaperPlaneRight, X } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
+import { apiJson } from '../lib/api.ts';
+import { DialogFrame } from './DialogFrame.tsx';
 
 interface ReplyComposerModalProps {
   email: EmailMessage | null;
@@ -10,15 +12,17 @@ interface ReplyComposerModalProps {
   onSendMessage: (to: string, subject: string, body: string, threadId: string) => Promise<void>;
 }
 
-export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
+// The body owns the hooks and is keyed by message, so state resets per email and
+// hooks are never called conditionally.
+export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({ email, isOpen, ...rest }) =>
+  isOpen && email ? <ReplyComposerBody key={email.id} email={email} {...rest} /> : null;
+
+const ReplyComposerBody: React.FC<Omit<ReplyComposerModalProps, 'isOpen' | 'email'> & { email: EmailMessage }> = ({
   email,
-  isOpen,
   onClose,
   onCreateDraft,
   onSendMessage,
 }) => {
-  if (!isOpen || !email) return null;
-
   const replySubject = email.subject.startsWith('Re:') ? email.subject : `Re: ${email.subject}`;
   const defaultTo = email.fromAddress;
 
@@ -37,9 +41,8 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
     setStatusMessage(null);
     try {
       const activeTone = customTone || tone;
-      const res = await fetch('/api/ai/draft-reply', {
+      const data = await apiJson<{ draft?: string; rationale?: string }>('/api/ai/draft-reply', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           emailSubject: email.subject,
           sender: email.from,
@@ -50,12 +53,11 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
         }),
       });
 
-      if (!res.ok) throw new Error('Drafting service returned error');
-      const data = await res.json();
       setBody(data.draft || '');
       setRationale(data.rationale || '');
-    } catch {
-      setStatusMessage('Draft generated with heuristic fallback. You may refine text directly.');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'The drafting service is unavailable.';
+      setStatusMessage(`Could not generate a draft: ${reason}`);
     } finally {
       setIsGenerating(false);
     }
@@ -80,22 +82,22 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
     setIsSubmitting(true);
     try {
       await onSendMessage(to, subject, body, email.threadId);
-      setStatusMessage('Message transmitted.');
+      setStatusMessage('Message sent via Gmail.');
       setTimeout(() => onClose(), 1200);
     } catch (err: any) {
-      setStatusMessage(`Error: ${err.message}`);
+      setStatusMessage(err?.name === 'SendCancelled' ? err.message : `Error: ${err.message}`);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="w-full max-w-2xl bg-[var(--color-surface-main)] border border-[var(--color-border)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <DialogFrame label="Reply composer" onClose={onClose}>
+      <div className="kairo-dialog rounded-lg dark:border dark:border-[var(--color-border)] w-full max-w-2xl bg-[var(--color-surface-main)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-start justify-between px-6 py-4 border-b border-[var(--color-border)] bg-[var(--color-surface-secondary)]/50">
+        <div className="flex items-start justify-between px-6 py-4 border-b border-[var(--color-border)] bg-[var(--color-surface-secondary)]/50 rounded-lg">
           <div>
-            <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--color-text-secondary)]">
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
               Contextual Drafting
             </span>
             <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal mt-0.5">
@@ -113,7 +115,7 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
         {/* Form Body */}
         <div className="p-6 space-y-4 overflow-y-auto text-xs flex-1">
           {/* Tone Selector */}
-          <div className="flex items-center gap-1 p-1 bg-[var(--color-surface-secondary)] border border-[var(--color-border)]">
+          <div className="flex items-center gap-1 p-1 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] rounded-lg">
             {[
               { id: 'concise', label: 'Concise & Direct' },
               { id: 'technical', label: 'Technical' },
@@ -128,7 +130,7 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
                 }}
                 className={`px-3 py-1 text-xs transition-colors ${
                   tone === t.id
-                    ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium shadow-xs'
+                    ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium '
                     : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
@@ -145,7 +147,7 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
               onChange={(e) => setUserPrompt(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleGenerateDraft()}
               placeholder="Custom instructions (e.g., 'Confirm availability for Tuesday at 2pm PT')..."
-              className="flex-1 px-3 py-2 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)]"
+              className="flex-1 px-3 py-2 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] rounded-md"
             />
             <button
               onClick={() => handleGenerateDraft()}
@@ -157,13 +159,13 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
           </div>
 
           {rationale && (
-            <p className="text-[11px] text-[var(--color-text-secondary)] italic font-editorial">
+            <p className="text-xs text-[var(--color-text-secondary)] font-editorial">
               Draft strategy: {rationale}
             </p>
           )}
 
           {/* Recipient & Subject Info */}
-          <div className="space-y-1 font-mono-tech text-[11px] text-[var(--color-text-secondary)] border-y border-[var(--color-border)] py-2">
+          <div className="space-y-1 font-mono-tech text-xs text-[var(--color-text-secondary)] border-y border-[var(--color-border)] py-2">
             <div>To: <span className="text-[var(--color-text-primary)]">{to}</span></div>
             <div>Subject: <span className="text-[var(--color-text-primary)]">{subject}</span></div>
           </div>
@@ -174,7 +176,7 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
             onChange={(e) => setBody(e.target.value)}
             rows={10}
             placeholder="Write or review your response..."
-            className="w-full p-3 bg-[var(--color-surface-secondary)]/30 border border-[var(--color-border)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] font-sans leading-relaxed resize-none"
+            className="w-full p-3 bg-[var(--color-surface-secondary)]/30 border border-[var(--color-border)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] font-sans leading-relaxed resize-none rounded-lg"
           />
 
           {statusMessage && (
@@ -185,8 +187,8 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-3 border-t border-[var(--color-border)] bg-[var(--color-surface-secondary)]/50 flex items-center justify-between">
-          <span className="font-mono-tech text-[10px] text-[var(--color-text-secondary)]">
+        <div className="px-6 py-3 border-t border-[var(--color-border)] bg-[var(--color-surface-secondary)]/50 flex items-center justify-between rounded-lg">
+          <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
             Changes require explicit confirmation before sending
           </span>
 
@@ -194,21 +196,21 @@ export const ReplyComposerModal: React.FC<ReplyComposerModalProps> = ({
             <button
               onClick={handleCreateDraft}
               disabled={isSubmitting || !body.trim()}
-              className="px-3.5 py-1.5 text-xs border border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-forest)] transition-colors disabled:opacity-50"
+              className="px-3.5 py-1.5 text-xs border border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-forest)] transition-colors disabled:opacity-50 rounded-md"
             >
               Save as Gmail Draft
             </button>
             <button
               onClick={handleSend}
               disabled={isSubmitting || !body.trim()}
-              className="px-4 py-1.5 text-xs font-medium bg-[var(--color-forest)] text-[var(--color-canvas)] hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center gap-1.5"
+              className="px-4 py-1.5 text-xs font-medium bg-[var(--color-forest)] text-[var(--color-canvas)] hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center gap-1.5 rounded-md"
             >
-              <Send className="w-3.5 h-3.5" />
-              <span>Send Now</span>
+              <PaperPlaneRight className="w-3.5 h-3.5" />
+              <span>Send now</span>
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 };
