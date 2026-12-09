@@ -180,6 +180,25 @@ Set the required environment values in your local `.env` file. Never commit that
 npm run dev
 ```
 
+### Configure Google sign-in
+
+Sign-in stays disabled until a Firebase web configuration is present. The app never fabricates a
+session or a demo mailbox; a signed-out build shows the welcome page and says what is missing.
+
+1. Firebase console → select or create a project → **Authentication** → enable the **Google** provider.
+2. Add authorized domains: `localhost` and your deployed host.
+3. **Project settings → Your apps → Web app** → copy the SDK config into `.env`
+   (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
+   `VITE_FIREBASE_APP_ID`).
+4. Set `FIREBASE_PROJECT_ID` to the same project id — the server validates ID tokens against it.
+5. Enable the **Gmail API** in Google Cloud and configure the OAuth consent screen for the
+   `gmail.modify` and `gmail.labels` scopes.
+6. Run `npm run check:auth`. It reports which values are missing or still placeholders without ever
+   printing a secret.
+
+For Android and desktop builds, also set `VITE_API_BASE_URL` to the deployed API origin and rebuild:
+installed builds load their UI locally and cannot resolve a relative `/api`.
+
 The Vite development server is configured for port `3000`. To run the Express server:
 
 ```bash
