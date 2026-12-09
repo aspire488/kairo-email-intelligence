@@ -8,6 +8,7 @@ Turn inbox noise into a clear picture of what needs your attention.
 
 <p>
 <a href="https://kairo-email-intelligence.vercel.app"><img src="https://img.shields.io/badge/status-live-E65038?style=flat-square&labelColor=20222B" alt="Live"/></a>
+<a href="https://www.agensi.io/skills/kairo-email-intelligence"><img src="https://img.shields.io/badge/Agensi-marketplace-526A99?style=flat-square&labelColor=20222B" alt="Available on Agensi"/></a>
 <img src="https://img.shields.io/github/license/aspire488/kairo-email-intelligence?style=flat-square&color=E65038&labelColor=20222B" alt="MIT License"/>
 <img src="https://img.shields.io/github/last-commit/aspire488/kairo-email-intelligence?style=flat-square&color=526A99&labelColor=20222B" alt="Last commit"/>
 <img src="https://img.shields.io/badge/Gmail-integration-20222B?style=flat-square&logo=gmail&logoColor=F5F0E8" alt="Gmail"/>
@@ -16,7 +17,7 @@ Turn inbox noise into a clear picture of what needs your attention.
 <img src="https://img.shields.io/badge/TypeScript-20222B?style=flat-square&logo=typescript&logoColor=F5F0E8" alt="TypeScript"/>
 </p>
 
-<a href="https://kairo-email-intelligence.vercel.app"><strong>Open KAIRO</strong></a> · <a href="#why-kairo">Why KAIRO</a> · <a href="#capabilities">Capabilities</a> · <a href="#architecture">Architecture</a> · <a href="#security">Security</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
+<a href="https://kairo-email-intelligence.vercel.app"><strong>Open KAIRO</strong></a> · <a href="https://www.agensi.io/skills/kairo-email-intelligence"><strong>Get the Agensi skill</strong></a> · <a href="#why-kairo">Why KAIRO</a> · <a href="#capabilities">Capabilities</a> · <a href="#architecture">Architecture</a> · <a href="#security">Security</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
 <img src="https://capsule-render.vercel.app/api?type=rect&color=E65038&height=3&section=header" width="100%" alt=""/>
 
 </div>
@@ -28,7 +29,7 @@ Turn inbox noise into a clear picture of what needs your attention.
 - Works in any desktop or phone browser, and installs as an app: Chrome or Edge **Install KAIRO**, Android **Add to Home screen**, iPhone Safari **Share → Add to Home Screen**.
 - KAIRO is awaiting Google's OAuth verification, so Google shows an "unverified app" warning and access is limited to invited test users for now.
 - AI works out of the box; you can add your own free Gemini key in **Settings → AI**.
-- Also available as an agent skill for Claude Code and compatible agents: [`agensi-skill/`](agensi-skill/).
+- **Agensi marketplace:** [Get KAIRO Email Intelligence](https://www.agensi.io/skills/kairo-email-intelligence) for Claude Code and compatible agents. The skill source and packaging files are in [`agensi-skill/`](agensi-skill/).
 
 ## Why KAIRO
 
