@@ -1,10 +1,8 @@
-import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { apiApp } from './src/server/apiRouter.ts';
-import { securityHeaders, corsAllowlist } from './src/server/httpSecurity.ts';
+import { createServerApp } from './src/server/createServerApp.ts';
 import { durableSessionStore } from './src/server/durableSessionStore.ts';
 import { isGeminiConfigured } from './src/server/geminiService.ts';
 import { isFirebaseAuthConfigured } from './src/server/firebaseTokenVerifier.ts';
@@ -42,72 +40,12 @@ if (!isFirebaseAuthConfigured()) {
   console.warn('[kairo] FIREBASE_PROJECT_ID is not set. Authenticated routes will respond 503 until it is configured.');
 }
 
-const app = express();
-app.disable('x-powered-by');
-
-// Trust the first proxy hop so req.secure / req.ip are meaningful behind a load balancer.
-app.set('trust proxy', 1);
-
-app.use(securityHeaders());
-
-// API access log: method, route, status and duration only. Query strings, bodies,
-// headers and identifiers are deliberately excluded so tokens cannot leak here.
-app.use((req, res, next) => {
-  // originalUrl keeps the full mount path and is not rewritten by sub-routers.
-  const routePath = req.originalUrl.split('?')[0];
-  if (!routePath.startsWith('/api/')) {
-    next();
-    return;
-  }
-  const startedAt = process.hrtime.bigint();
-  res.on('finish', () => {
-    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
-    console.log(`[api] ${req.method} ${routePath} ${res.statusCode} ${durationMs.toFixed(0)}ms`);
-  });
-  next();
-});
-
-app.use('/api', corsAllowlist());
-
-// API (routers mount themselves under /api and provide their own body parsing)
-app.use(apiApp);
+const app = createServerApp();
 
 // Retention: purge expired device sessions and idle sync documents hourly.
-durableSessionStore.cleanup();
-setInterval(() => durableSessionStore.cleanup(), 60 * 60 * 1000).unref();
-
-// Static assets: content-hashed filenames are safe to cache aggressively.
-app.use(
-  '/assets',
-  express.static(path.join(distPath, 'assets'), {
-    immutable: true,
-    maxAge: '1y',
-    fallthrough: true,
-  })
-);
-
-app.use(
-  express.static(distPath, {
-    index: false,
-    maxAge: '1h',
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
-    },
-  })
-);
-
-// SPA fallback for client-side routes only.
-app.get('*', (req, res) => {
-  if (req.path.startsWith('/api/')) {
-    res.status(404).json({ error: 'not_found', message: 'Unknown API endpoint.' });
-    return;
-  }
-  if (!fs.existsSync(indexPath)) {
-    res.status(503).json({ error: 'frontend_unavailable', message: 'Frontend build is missing.' });
-    return;
-  }
-  res.sendFile(indexPath);
-});
+const runCleanup = () => durableSessionStore.cleanup().catch((err) => console.error('[kairo] cleanup failed', err?.message));
+void runCleanup();
+setInterval(runCleanup, 60 * 60 * 1000).unref();
 
 /**
  * A hostname like "localhost" resolves to ::1 first on this platform, so binding

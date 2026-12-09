@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import { createClient, type Client, type Transaction } from '@libsql/client';
 
 export interface DeviceSession {
   deviceId: string;
@@ -60,11 +61,15 @@ function decrypt(key: Buffer, sealed: string): string | null {
   }
 }
 
-function resolveDbPath(): string {
+/** Turso when configured; otherwise a local file (or :memory: under test). */
+function resolveDbTarget(): string {
+  if (process.env.TURSO_DATABASE_URL) return process.env.TURSO_DATABASE_URL;
   if (process.env.KAIRO_DB_PATH) return process.env.KAIRO_DB_PATH;
   if (process.env.VITEST || process.env.NODE_ENV === 'test') return ':memory:';
   return path.resolve(process.cwd(), '.data', 'kairo.db');
 }
+
+const REMOTE_URL = /^(libsql|https?|wss?):\/\//i;
 
 interface SessionRow {
   device_id: string;
@@ -78,45 +83,72 @@ interface SessionRow {
   expires_at: number;
 }
 
-// ponytail: single-process SQLite. Horizontal scaling needs a shared database (Postgres/Firestore) behind this same class API.
+type Executor = Pick<Client, 'execute'> | Transaction;
+
+// ponytail: Turso/libSQL is the shared store. Tokens/secrets without KAIRO_DATA_KEY stay per-process memory (lost on cold start).
 export class DurableSessionStore {
-  private db: DatabaseSync;
+  private db: Client;
   private key: Buffer | null;
+  private ready: Promise<void> | null = null;
+  private isFile: boolean;
+  private target: string;
   /** Plaintext tokens kept in memory when no data key is configured. */
   private volatileTokens = new Map<string, string>();
 
-  constructor(dbPath = resolveDbPath(), key: Buffer | null = loadDataKey()) {
-    if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-    this.db = new DatabaseSync(dbPath);
+  constructor(target = resolveDbTarget(), key: Buffer | null = loadDataKey()) {
+    this.target = target;
+    this.isFile = target !== ':memory:' && !REMOTE_URL.test(target);
+    const url = this.isFile ? (target.startsWith('file:') ? target : pathToFileURL(path.resolve(target)).href) : target;
+    this.db = createClient({
+      url,
+      authToken: REMOTE_URL.test(target) ? process.env.TURSO_AUTH_TOKEN || undefined : undefined,
+    });
     this.key = key;
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS device_sessions (
-        uid TEXT NOT NULL,
-        device_id TEXT NOT NULL,
-        device_name TEXT NOT NULL,
-        platform TEXT NOT NULL,
-        email TEXT NOT NULL,
-        token_sealed TEXT,
-        push_token TEXT,
-        created_at INTEGER NOT NULL,
-        last_seen INTEGER NOT NULL,
-        expires_at INTEGER NOT NULL,
-        PRIMARY KEY (uid, device_id)
-      );
-      CREATE TABLE IF NOT EXISTS user_secrets (
-        uid TEXT NOT NULL,
-        kind TEXT NOT NULL,
-        sealed TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (uid, kind)
-      );
-      CREATE TABLE IF NOT EXISTS sync_docs (
-        uid TEXT PRIMARY KEY,
-        doc TEXT NOT NULL,
-        last_updated INTEGER NOT NULL
-      );
-    `);
+  }
+
+  /** Schema is created once per instance; concurrent first calls share the same promise. */
+  private init(): Promise<void> {
+    this.ready ??= (async () => {
+      if (this.isFile && !this.target.startsWith('file:')) fs.mkdirSync(path.dirname(path.resolve(this.target)), { recursive: true });
+      if (this.isFile) await this.db.execute('PRAGMA journal_mode = WAL');
+      await this.db.executeMultiple(`
+        CREATE TABLE IF NOT EXISTS device_sessions (
+          uid TEXT NOT NULL,
+          device_id TEXT NOT NULL,
+          device_name TEXT NOT NULL,
+          platform TEXT NOT NULL,
+          email TEXT NOT NULL,
+          token_sealed TEXT,
+          push_token TEXT,
+          created_at INTEGER NOT NULL,
+          last_seen INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL,
+          PRIMARY KEY (uid, device_id)
+        );
+        CREATE TABLE IF NOT EXISTS user_secrets (
+          uid TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          sealed TEXT NOT NULL,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (uid, kind)
+        );
+        CREATE TABLE IF NOT EXISTS sync_docs (
+          uid TEXT PRIMARY KEY,
+          doc TEXT NOT NULL,
+          last_updated INTEGER NOT NULL
+        );
+      `);
+    })();
+    // A failed init (e.g. Turso briefly unreachable) must be retried by the next request.
+    this.ready.catch(() => {
+      this.ready = null;
+    });
+    return this.ready;
+  }
+
+  private async q(sql: string, args: Array<string | number | null> = [], ex?: Executor) {
+    await this.init();
+    return (ex ?? this.db).execute({ sql, args });
   }
 
   private tokenKey(uid: string, deviceId: string): string {
@@ -141,42 +173,39 @@ export class DurableSessionStore {
     };
   }
 
-  public registerDeviceSession(uid: string, session: Omit<DeviceSession, 'createdAt' | 'lastSeen'>): DeviceSession {
+  public async registerDeviceSession(uid: string, session: Omit<DeviceSession, 'createdAt' | 'lastSeen'>): Promise<DeviceSession> {
     const now = Date.now();
     const sealed = this.key ? encrypt(this.key, session.accessToken) : null;
     if (!this.key) this.volatileTokens.set(this.tokenKey(uid, session.deviceId), session.accessToken);
-    this.db
-      .prepare(
-        `INSERT INTO device_sessions (uid, device_id, device_name, platform, email, token_sealed, push_token, created_at, last_seen, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(uid, device_id) DO UPDATE SET
-           device_name = excluded.device_name, platform = excluded.platform, email = excluded.email,
-           token_sealed = excluded.token_sealed, push_token = excluded.push_token,
-           last_seen = excluded.last_seen, expires_at = excluded.expires_at`
-      )
-      .run(uid, session.deviceId, session.deviceName, session.platform, session.email, sealed, session.pushToken ?? null, now, now, session.expiresAt);
-    const row = this.db.prepare('SELECT created_at FROM device_sessions WHERE uid = ? AND device_id = ?').get(uid, session.deviceId) as { created_at: number };
-    return { ...session, createdAt: row.created_at, lastSeen: now };
+    await this.q(
+      `INSERT INTO device_sessions (uid, device_id, device_name, platform, email, token_sealed, push_token, created_at, last_seen, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(uid, device_id) DO UPDATE SET
+         device_name = excluded.device_name, platform = excluded.platform, email = excluded.email,
+         token_sealed = excluded.token_sealed, push_token = excluded.push_token,
+         last_seen = excluded.last_seen, expires_at = excluded.expires_at`,
+      [uid, session.deviceId, session.deviceName, session.platform, session.email, sealed, session.pushToken ?? null, now, now, session.expiresAt]
+    );
+    const res = await this.q('SELECT created_at FROM device_sessions WHERE uid = ? AND device_id = ?', [uid, session.deviceId]);
+    return { ...session, createdAt: Number(res.rows[0].created_at), lastSeen: now };
   }
 
-  public getDeviceSession(uid: string, deviceId: string): DeviceSession | null {
-    const row = this.db.prepare('SELECT * FROM device_sessions WHERE uid = ? AND device_id = ?').get(uid, deviceId) as SessionRow | undefined;
+  public async getDeviceSession(uid: string, deviceId: string): Promise<DeviceSession | null> {
+    const res = await this.q('SELECT * FROM device_sessions WHERE uid = ? AND device_id = ?', [uid, deviceId]);
+    const row = res.rows[0] as unknown as SessionRow | undefined;
     if (!row) return null;
-    if (Date.now() > row.expires_at) {
-      this.revokeDeviceSession(uid, deviceId);
+    if (Date.now() > Number(row.expires_at)) {
+      await this.revokeDeviceSession(uid, deviceId);
       return null;
     }
     const now = Date.now();
-    this.db.prepare('UPDATE device_sessions SET last_seen = ? WHERE uid = ? AND device_id = ?').run(now, uid, deviceId);
-    const session = this.toSession(uid, { ...row, last_seen: now });
-    return session;
+    await this.q('UPDATE device_sessions SET last_seen = ? WHERE uid = ? AND device_id = ?', [now, uid, deviceId]);
+    return this.toSession(uid, { ...row, last_seen: now });
   }
 
-  public getAnyActiveSessionForUser(uid: string): DeviceSession | null {
-    const rows = this.db
-      .prepare('SELECT * FROM device_sessions WHERE uid = ? AND expires_at >= ? ORDER BY last_seen DESC')
-      .all(uid, Date.now()) as unknown as SessionRow[];
-    for (const row of rows) {
+  public async getAnyActiveSessionForUser(uid: string): Promise<DeviceSession | null> {
+    const res = await this.q('SELECT * FROM device_sessions WHERE uid = ? AND expires_at >= ? ORDER BY last_seen DESC', [uid, Date.now()]);
+    for (const row of res.rows as unknown as SessionRow[]) {
       const session = this.toSession(uid, row);
       if (session) return session;
     }
@@ -184,37 +213,37 @@ export class DurableSessionStore {
   }
 
   /** Device metadata only: tokens never leave this class through listings. */
-  public listUserDevices(uid: string): Array<Omit<DeviceSession, 'accessToken'>> {
-    this.db.prepare('DELETE FROM device_sessions WHERE uid = ? AND expires_at < ?').run(uid, Date.now());
-    const rows = this.db.prepare('SELECT * FROM device_sessions WHERE uid = ? ORDER BY last_seen DESC').all(uid) as unknown as SessionRow[];
-    return rows.map((row) => ({
+  public async listUserDevices(uid: string): Promise<Array<Omit<DeviceSession, 'accessToken'>>> {
+    await this.q('DELETE FROM device_sessions WHERE uid = ? AND expires_at < ?', [uid, Date.now()]);
+    const res = await this.q('SELECT * FROM device_sessions WHERE uid = ? ORDER BY last_seen DESC', [uid]);
+    return (res.rows as unknown as SessionRow[]).map((row) => ({
       deviceId: row.device_id,
       deviceName: row.device_name,
       platform: row.platform,
       email: row.email,
       pushToken: row.push_token ?? undefined,
-      createdAt: row.created_at,
-      lastSeen: row.last_seen,
-      expiresAt: row.expires_at,
+      createdAt: Number(row.created_at),
+      lastSeen: Number(row.last_seen),
+      expiresAt: Number(row.expires_at),
     }));
   }
 
-  public revokeDeviceSession(uid: string, deviceId: string): boolean {
+  public async revokeDeviceSession(uid: string, deviceId: string): Promise<boolean> {
     this.volatileTokens.delete(this.tokenKey(uid, deviceId));
-    const result = this.db.prepare('DELETE FROM device_sessions WHERE uid = ? AND device_id = ?').run(uid, deviceId);
-    return Number(result.changes) > 0;
+    const result = await this.q('DELETE FROM device_sessions WHERE uid = ? AND device_id = ?', [uid, deviceId]);
+    return result.rowsAffected > 0;
   }
 
-  public revokeAllUserSessions(uid: string): void {
+  public async revokeAllUserSessions(uid: string): Promise<void> {
     for (const key of this.volatileTokens.keys()) {
       if (key.startsWith(`${uid}\u0000`)) this.volatileTokens.delete(key);
     }
-    this.db.prepare('DELETE FROM device_sessions WHERE uid = ?').run(uid);
+    await this.q('DELETE FROM device_sessions WHERE uid = ?', [uid]);
   }
 
-  public getOrCreateSyncDoc(uid: string): UserStateSyncDocument {
-    const row = this.db.prepare('SELECT doc FROM sync_docs WHERE uid = ?').get(uid) as { doc: string } | undefined;
-    if (row) return JSON.parse(row.doc) as UserStateSyncDocument;
+  public async getOrCreateSyncDoc(uid: string, ex?: Executor): Promise<UserStateSyncDocument> {
+    const res = await this.q('SELECT doc FROM sync_docs WHERE uid = ?', [uid], ex);
+    if (res.rows[0]) return JSON.parse(String(res.rows[0].doc)) as UserStateSyncDocument;
     const doc: UserStateSyncDocument = {
       uid,
       classifications: {},
@@ -223,14 +252,16 @@ export class DurableSessionStore {
       auditLogs: [],
       lastUpdated: Date.now(),
     };
-    this.saveSyncDoc(doc);
+    await this.saveSyncDoc(doc, ex);
     return doc;
   }
 
-  private saveSyncDoc(doc: UserStateSyncDocument): void {
-    this.db
-      .prepare('INSERT INTO sync_docs (uid, doc, last_updated) VALUES (?, ?, ?) ON CONFLICT(uid) DO UPDATE SET doc = excluded.doc, last_updated = excluded.last_updated')
-      .run(doc.uid, JSON.stringify(doc), doc.lastUpdated);
+  private async saveSyncDoc(doc: UserStateSyncDocument, ex?: Executor): Promise<void> {
+    await this.q(
+      'INSERT INTO sync_docs (uid, doc, last_updated) VALUES (?, ?, ?) ON CONFLICT(uid) DO UPDATE SET doc = excluded.doc, last_updated = excluded.last_updated',
+      [doc.uid, JSON.stringify(doc), doc.lastUpdated],
+      ex
+    );
   }
 
   /**
@@ -238,10 +269,11 @@ export class DurableSessionStore {
    * per key); chat history is replaced wholesale; audit entries are unioned by id so a
    * retried push is idempotent.
    */
-  public applyIncrementalPush(uid: string, updates: Partial<UserStateSyncDocument>): UserStateSyncDocument {
-    this.db.exec('BEGIN IMMEDIATE');
+  public async applyIncrementalPush(uid: string, updates: Partial<UserStateSyncDocument>): Promise<UserStateSyncDocument> {
+    await this.init();
+    const tx = await this.db.transaction('write');
     try {
-      const doc = this.getOrCreateSyncDoc(uid);
+      const doc = await this.getOrCreateSyncDoc(uid, tx);
       if (updates.classifications) doc.classifications = { ...doc.classifications, ...updates.classifications };
       if (updates.preferences) doc.preferences = { ...doc.preferences, ...updates.preferences };
       if (Array.isArray(updates.chatConversations)) doc.chatConversations = updates.chatConversations;
@@ -259,12 +291,14 @@ export class DurableSessionStore {
       }
       // Strictly increasing so a client cursor never misses an update written in the same millisecond.
       doc.lastUpdated = Math.max(Date.now(), doc.lastUpdated + 1);
-      this.saveSyncDoc(doc);
-      this.db.exec('COMMIT');
+      await this.saveSyncDoc(doc, tx);
+      await tx.commit();
       return doc;
     } catch (err) {
-      this.db.exec('ROLLBACK');
+      await tx.rollback();
       throw err;
+    } finally {
+      tx.close();
     }
   }
 
@@ -274,41 +308,42 @@ export class DurableSessionStore {
    */
   private volatileSecrets = new Map<string, string>();
 
-  public setUserSecret(uid: string, kind: string, value: string): void {
+  public async setUserSecret(uid: string, kind: string, value: string): Promise<void> {
     if (!this.key) {
       this.volatileSecrets.set(this.tokenKey(uid, kind), value);
       return;
     }
-    this.db
-      .prepare('INSERT INTO user_secrets (uid, kind, sealed, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(uid, kind) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at')
-      .run(uid, kind, encrypt(this.key, value), Date.now());
+    await this.q(
+      'INSERT INTO user_secrets (uid, kind, sealed, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(uid, kind) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at',
+      [uid, kind, encrypt(this.key, value), Date.now()]
+    );
   }
 
-  public getUserSecret(uid: string, kind: string): string | null {
+  public async getUserSecret(uid: string, kind: string): Promise<string | null> {
     if (!this.key) return this.volatileSecrets.get(this.tokenKey(uid, kind)) ?? null;
-    const row = this.db.prepare('SELECT sealed FROM user_secrets WHERE uid = ? AND kind = ?').get(uid, kind) as { sealed: string } | undefined;
-    return row ? decrypt(this.key, row.sealed) : null;
+    const res = await this.q('SELECT sealed FROM user_secrets WHERE uid = ? AND kind = ?', [uid, kind]);
+    return res.rows[0] ? decrypt(this.key, String(res.rows[0].sealed)) : null;
   }
 
-  public deleteUserSecret(uid: string, kind: string): void {
+  public async deleteUserSecret(uid: string, kind: string): Promise<void> {
     this.volatileSecrets.delete(this.tokenKey(uid, kind));
-    this.db.prepare('DELETE FROM user_secrets WHERE uid = ? AND kind = ?').run(uid, kind);
+    await this.q('DELETE FROM user_secrets WHERE uid = ? AND kind = ?', [uid, kind]);
   }
 
   /** Account deletion: removes every row belonging to the user. */
-  public deleteUserData(uid: string): void {
-    this.revokeAllUserSessions(uid);
+  public async deleteUserData(uid: string): Promise<void> {
+    await this.revokeAllUserSessions(uid);
     for (const key of this.volatileSecrets.keys()) {
       if (key.startsWith(`${uid}\u0000`)) this.volatileSecrets.delete(key);
     }
-    this.db.prepare('DELETE FROM user_secrets WHERE uid = ?').run(uid);
-    this.db.prepare('DELETE FROM sync_docs WHERE uid = ?').run(uid);
+    await this.q('DELETE FROM user_secrets WHERE uid = ?', [uid]);
+    await this.q('DELETE FROM sync_docs WHERE uid = ?', [uid]);
   }
 
   /** Retention: drops expired sessions and long-idle sync documents. */
-  public cleanup(now = Date.now()): void {
-    this.db.prepare('DELETE FROM device_sessions WHERE expires_at < ?').run(now);
-    this.db.prepare('DELETE FROM sync_docs WHERE last_updated < ?').run(now - SYNC_RETENTION_MS);
+  public async cleanup(now = Date.now()): Promise<void> {
+    await this.q('DELETE FROM device_sessions WHERE expires_at < ?', [now]);
+    await this.q('DELETE FROM sync_docs WHERE last_updated < ?', [now - SYNC_RETENTION_MS]);
   }
 
   public close(): void {

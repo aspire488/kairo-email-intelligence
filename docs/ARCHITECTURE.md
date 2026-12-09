@@ -28,7 +28,7 @@ Gmail send is implemented in the shared module. It is never triggered automatica
   - Firebase ID-token authentication.
   - Gemini routes: `/ai/classify`, `/ai/briefing`, `/ai/draft-reply`, `/ai/smart-search`, `/ai/chat`.
   - Device sessions and cross-device sync.
-- Persistence: `src/server/durableSessionStore.ts` on SQLite through `node:sqlite` (requires Node 22.13 or later). WAL mode.
+- Persistence: `src/server/durableSessionStore.ts` on libSQL (`@libsql/client`): a local file by default (WAL), or Turso when `TURSO_DATABASE_URL` is set.
 - Process model: single process. Status: Partially implemented (single-process SQLite is a known limit).
 - Start: `NODE_ENV=production npm start` (runs `tsx server.ts`).
 

@@ -229,14 +229,14 @@ apiRouter.post('/auth/session', authLimiter, async (req: Request, res: Response)
       throw new ApiError(400, 'invalid_request', 'Unsupported platform value');
     }
 
-    const existing = durableSessionStore.listUserDevices(verified.uid);
+    const existing = await durableSessionStore.listUserDevices(verified.uid);
     if (existing.length >= MAX_DEVICES_PER_USER && !existing.some((d) => d.deviceId === deviceId)) {
       throw new ApiError(409, 'device_limit', `At most ${MAX_DEVICES_PER_USER} devices can be signed in. Revoke one first.`);
     }
 
     await verifyGmailAccessTokenOwner(accessToken, verified.email);
 
-    durableSessionStore.registerDeviceSession(verified.uid, {
+    await durableSessionStore.registerDeviceSession(verified.uid, {
       deviceId,
       deviceName,
       platform: platform as any,
@@ -252,7 +252,7 @@ apiRouter.post('/auth/session', authLimiter, async (req: Request, res: Response)
 });
 
 // Retrieve active session for this specific device
-apiRouter.get('/auth/session', authLimiter, requireAuth, (req: Request, res: Response) => {
+apiRouter.get('/auth/session', authLimiter, requireAuth, async (req: Request, res: Response) => {
   try {
     const verified = (req as AuthedRequest).kairoAuth!;
     const deviceId = readDeviceId(req);
@@ -260,14 +260,14 @@ apiRouter.get('/auth/session', authLimiter, requireAuth, (req: Request, res: Res
       throw new ApiError(400, 'invalid_request', 'deviceId is required to retrieve a session');
     }
 
-    const session = durableSessionStore.getDeviceSession(verified.uid, deviceId);
+    const session = await durableSessionStore.getDeviceSession(verified.uid, deviceId);
     if (!session) {
       res.status(404).json({ authenticated: false, error: 'no_session', message: 'No active session found for this device' });
       return;
     }
 
     if (Date.now() > session.expiresAt) {
-      durableSessionStore.revokeDeviceSession(verified.uid, session.deviceId);
+      await durableSessionStore.revokeDeviceSession(verified.uid, session.deviceId);
       res.status(401).json({ authenticated: false, error: 'session_expired', message: 'Session expired. Re-authentication required' });
       return;
     }
@@ -294,9 +294,9 @@ apiRouter.delete('/auth/session', authLimiter, async (req: Request, res: Respons
     const revokeAll = req.query.all === 'true';
 
     if (revokeAll) {
-      durableSessionStore.revokeAllUserSessions(verified.uid);
+      await durableSessionStore.revokeAllUserSessions(verified.uid);
     } else if (deviceId) {
-      durableSessionStore.revokeDeviceSession(verified.uid, deviceId);
+      await durableSessionStore.revokeDeviceSession(verified.uid, deviceId);
     } else {
       throw new ApiError(400, 'invalid_request', 'deviceId is required (or pass all=true)');
     }
@@ -308,9 +308,9 @@ apiRouter.delete('/auth/session', authLimiter, async (req: Request, res: Respons
 });
 
 // Delete everything the server holds for this account (sessions + sync state).
-apiRouter.delete('/account/data', authLimiter, requireAuth, (req: Request, res: Response) => {
+apiRouter.delete('/account/data', authLimiter, requireAuth, async (req: Request, res: Response) => {
   try {
-    durableSessionStore.deleteUserData((req as AuthedRequest).kairoAuth!.uid);
+    await durableSessionStore.deleteUserData((req as AuthedRequest).kairoAuth!.uid);
     res.json({ status: 'ok' });
   } catch (err) {
     sendError(res, err, 'request_failed');
@@ -318,24 +318,24 @@ apiRouter.delete('/account/data', authLimiter, requireAuth, (req: Request, res: 
 });
 
 // List active user devices
-apiRouter.get('/devices', requireAuth, (req: Request, res: Response) => {
+apiRouter.get('/devices', requireAuth, async (req: Request, res: Response) => {
   try {
     const verified = (req as AuthedRequest).kairoAuth!;
-    res.json({ devices: durableSessionStore.listUserDevices(verified.uid) });
+    res.json({ devices: await durableSessionStore.listUserDevices(verified.uid) });
   } catch (err) {
     sendError(res, err, 'unauthenticated');
   }
 });
 
 // Revoke a specific device session
-apiRouter.delete('/devices/:deviceId', requireAuth, (req: Request, res: Response) => {
+apiRouter.delete('/devices/:deviceId', requireAuth, async (req: Request, res: Response) => {
   try {
     const verified = (req as AuthedRequest).kairoAuth!;
     const deviceId = req.params.deviceId;
     if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(deviceId)) {
       throw new ApiError(400, 'invalid_request', 'deviceId is malformed');
     }
-    const success = durableSessionStore.revokeDeviceSession(verified.uid, deviceId);
+    const success = await durableSessionStore.revokeDeviceSession(verified.uid, deviceId);
     res.json({ status: success ? 'ok' : 'not_found' });
   } catch (err) {
     sendError(res, err, 'unauthenticated');
@@ -343,7 +343,7 @@ apiRouter.delete('/devices/:deviceId', requireAuth, (req: Request, res: Response
 });
 
 // Cross-device sync: push state updates
-apiRouter.post('/sync/push', syncLimiter, requireAuth, (req: Request, res: Response) => {
+apiRouter.post('/sync/push', syncLimiter, requireAuth, async (req: Request, res: Response) => {
   try {
     const verified = (req as AuthedRequest).kairoAuth!;
     const { classifications, preferences, chatConversations, auditLogs } = req.body || {};
@@ -368,7 +368,7 @@ apiRouter.post('/sync/push', syncLimiter, requireAuth, (req: Request, res: Respo
       }
     }
 
-    const doc = durableSessionStore.applyIncrementalPush(verified.uid, {
+    const doc = await durableSessionStore.applyIncrementalPush(verified.uid, {
       classifications,
       preferences,
       chatConversations,
@@ -381,11 +381,11 @@ apiRouter.post('/sync/push', syncLimiter, requireAuth, (req: Request, res: Respo
 });
 
 // Cross-device sync: pull state updates
-apiRouter.get('/sync/pull', syncLimiter, requireAuth, (req: Request, res: Response) => {
+apiRouter.get('/sync/pull', syncLimiter, requireAuth, async (req: Request, res: Response) => {
   try {
     const verified = (req as AuthedRequest).kairoAuth!;
     const cursor = parseInt(req.query.cursor as string, 10) || 0;
-    const doc = durableSessionStore.getOrCreateSyncDoc(verified.uid);
+    const doc = await durableSessionStore.getOrCreateSyncDoc(verified.uid);
 
     if (doc.lastUpdated > cursor) {
       res.json({ hasUpdates: true, lastUpdated: doc.lastUpdated, syncDoc: doc });
@@ -402,16 +402,25 @@ apiRouter.get('/sync/pull', syncLimiter, requireAuth, (req: Request, res: Respon
 const GEMINI_SECRET = 'gemini_api_key';
 
 /** Runs the AI handler with the caller's own Gemini key when they saved one. */
-function userAiKey(req: Request, _res: Response, next: NextFunction): void {
-  const uid = (req as AuthedRequest).kairoAuth!.uid;
-  void runWithGeminiKey(durableSessionStore.getUserSecret(uid, GEMINI_SECRET) ?? undefined, async () => next());
+async function userAiKey(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const uid = (req as AuthedRequest).kairoAuth!.uid;
+    const userKey = (await durableSessionStore.getUserSecret(uid, GEMINI_SECRET)) ?? undefined;
+    void runWithGeminiKey(userKey, async () => next());
+  } catch (err) {
+    sendError(res, err, 'request_failed');
+  }
 }
 
 // AI setup status. Never returns the key itself.
-apiRouter.get('/ai/key', requireAuth, (req: Request, res: Response) => {
-  const uid = (req as AuthedRequest).kairoAuth!.uid;
-  const userKey = Boolean(durableSessionStore.getUserSecret(uid, GEMINI_SECRET));
-  res.json({ userKey, serverKey: isGeminiConfigured(), available: userKey || isGeminiConfigured() });
+apiRouter.get('/ai/key', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const uid = (req as AuthedRequest).kairoAuth!.uid;
+    const userKey = Boolean(await durableSessionStore.getUserSecret(uid, GEMINI_SECRET));
+    res.json({ userKey, serverKey: isGeminiConfigured(), available: userKey || isGeminiConfigured() });
+  } catch (err) {
+    sendError(res, err, 'request_failed');
+  }
 });
 
 // Save the caller's own Gemini key after confirming with Google that it works.
@@ -421,16 +430,20 @@ apiRouter.put('/ai/key', authLimiter, requireAuth, async (req: Request, res: Res
     if (!(await validateGeminiKey(apiKey))) {
       throw new ApiError(400, 'invalid_ai_key', 'Google did not accept this key. Check that you copied the whole key from Google AI Studio.');
     }
-    durableSessionStore.setUserSecret((req as AuthedRequest).kairoAuth!.uid, GEMINI_SECRET, apiKey);
+    await durableSessionStore.setUserSecret((req as AuthedRequest).kairoAuth!.uid, GEMINI_SECRET, apiKey);
     res.json({ status: 'ok', userKey: true, available: true });
   } catch (err) {
     sendError(res, err, 'request_failed');
   }
 });
 
-apiRouter.delete('/ai/key', authLimiter, requireAuth, (req: Request, res: Response) => {
-  durableSessionStore.deleteUserSecret((req as AuthedRequest).kairoAuth!.uid, GEMINI_SECRET);
-  res.json({ status: 'ok', userKey: false, available: isGeminiConfigured() });
+apiRouter.delete('/ai/key', authLimiter, requireAuth, async (req: Request, res: Response) => {
+  try {
+    await durableSessionStore.deleteUserSecret((req as AuthedRequest).kairoAuth!.uid, GEMINI_SECRET);
+    res.json({ status: 'ok', userKey: false, available: isGeminiConfigured() });
+  } catch (err) {
+    sendError(res, err, 'request_failed');
+  }
 });
 
 // Classify batch of emails
