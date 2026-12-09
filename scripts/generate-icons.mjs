@@ -152,3 +152,8 @@ fs.writeFileSync(path.join(OUT_DIR, 'icon.ico'), Buffer.concat([icoHeader, icoEn
 
 console.log(`Wrote ${fs.readdirSync(OUT_DIR).length} icon files to ${OUT_DIR}`);
 console.log(`32x32.png: ${png32.length} bytes, icon.ico: ${fs.statSync(path.join(OUT_DIR, 'icon.ico')).size} bytes`);
+
+// Installable web app (PWA) icons, served from public/.
+for (const [name, size] of [['icon-192.png', 192], ['icon-512.png', 512], ['apple-touch-icon.png', 180]]) {
+  fs.writeFileSync(path.join('public', name), encodePng(size, makePixelFn(size)));
+}

@@ -1,0 +1,40 @@
+# Render Blueprint for the KAIRO web app (server + built frontend on one origin).
+# Secrets marked `sync: false` are entered by you in the Render dashboard; they are never stored in git.
+services:
+  - type: web
+    name: kairo
+    runtime: node
+    plan: free
+    region: singapore
+    # tsx (server runtime) and tailwindcss (build) are devDependencies; NODE_ENV=production would skip them.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: APP_URL
+        value: https://aspire488.runs-on.dev
+      # 32 random bytes, base64. Encrypts sessions and users' Gemini keys at rest.
+      - key: KAIRO_DATA_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      # Build-time values for the frontend (public Firebase web config).
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: VITE_FIREBASE_PROJECT_ID
+        sync: false
+      - key: VITE_FIREBASE_STORAGE_BUCKET
+        sync: false
+      - key: VITE_FIREBASE_MESSAGING_SENDER_ID
+        sync: false
+      - key: VITE_FIREBASE_APP_ID
+        sync: false
