@@ -28,17 +28,6 @@ function deterministicClassify(email, preferences) {
   const subject = email.subject;
   const body = (email.bodyText || "").toLowerCase();
   const fullText = `${subject} ${email.snippet} ${body}`;
-  if (preferences?.senderCategoryOverrides?.[email.fromAddress]) {
-    const cat = preferences.senderCategoryOverrides[email.fromAddress];
-    return {
-      category: cat,
-      priority: cat === "CRITICAL" ? 0 : cat === "IMPORTANT" ? 1 : 3,
-      confidence: 1,
-      reason: `User defined preference for sender ${email.fromAddress}`,
-      suggested_label: `KAIRO/${cat}`,
-      source: "user_override"
-    };
-  }
   if (preferences?.alwaysPrioritizeSenders?.some((s) => email.fromAddress.toLowerCase().includes(s.toLowerCase()))) {
     return {
       category: "IMPORTANT",
@@ -48,7 +37,8 @@ function deterministicClassify(email, preferences) {
       confidence: 0.99,
       reason: `Sender ${email.fromAddress} is marked as Always Prioritized`,
       suggested_label: "KAIRO/IMPORTANT",
-      source: "user_override"
+      // A rule, not a per-message correction: recomputed on every sync so removing the sender takes effect.
+      source: "deterministic"
     };
   }
   const isSpoofedBrand = (email.fromName?.toLowerCase().includes("google") || from.includes("admin") || from.includes("helpdesk")) && !email.fromAddress.toLowerCase().endsWith("@google.com") && (from.includes(".xyz") || from.includes(".top") || from.includes(".tk") || /quota exceeded|verify your identity|suspension pending|mailbox termination/i.test(fullText));
@@ -114,6 +104,7 @@ function deterministicClassify(email, preferences) {
         prNum = parseInt(issueMatch[3], 10);
       }
     }
+    repo ??= subject.match(/\[([\w.-]+\/[\w.-]+)\]/)?.[1] ?? null;
     let ossStatus = "INFORMATIONAL";
     let actionRequired = false;
     let actionDesc = null;
@@ -152,7 +143,7 @@ function deterministicClassify(email, preferences) {
       repository: repo,
       pr_number: prNum,
       confidence: 0.94,
-      reason: `GitHub activity for ${repo || "repository"} (#${prNum || "thread"}) - ${ossStatus.replace("_", " ")}`,
+      reason: `GitHub activity for ${repo || "a repository"}${prNum ? ` #${prNum}` : ""}: ${ossStatus.replace("_", " ").toLowerCase()}`,
       suggested_label: suggestedLabel,
       source: "deterministic",
       ossStatus
@@ -384,7 +375,7 @@ function parseGmailMessage(raw) {
   const labelIds = raw.labelIds || [];
   const snippet = decodeHtmlEntities(raw.snippet || "");
   const signalHeaders = {};
-  for (const name of ["List-Unsubscribe", "List-Id", "Precedence", "Auto-Submitted"]) {
+  for (const name of ["List-Unsubscribe", "List-Id", "Precedence", "Auto-Submitted", "Message-ID", "References"]) {
     const value = getHeader(name);
     if (value) signalHeaders[name.toLowerCase()] = value;
   }

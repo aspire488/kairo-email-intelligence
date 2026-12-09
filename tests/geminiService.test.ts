@@ -57,13 +57,14 @@ describe('classifyEmailsWithGemini', () => {
     await expect(classifyEmailsWithGemini([input('e1')])).rejects.toBeInstanceOf(AiUpstreamError);
   });
 
-  it('times out after 30s with AiUpstreamError', async () => {
+  it('times out, retries once on the lite model, then fails with AiUpstreamError', async () => {
     vi.useFakeTimers();
-    generateContent.mockReturnValueOnce(new Promise(() => {}));
+    generateContent.mockReturnValueOnce(new Promise(() => {})).mockReturnValueOnce(new Promise(() => {}));
     const p = classifyEmailsWithGemini([input('e1')]);
     const assertion = expect(p).rejects.toBeInstanceOf(AiUpstreamError);
-    await vi.advanceTimersByTimeAsync(30_001);
+    await vi.advanceTimersByTimeAsync(30_001 + 1_000 + 30_001);
     await assertion;
+    expect(generateContent.mock.calls.at(-1)?.[0].model).toBe('gemini-flash-lite-latest');
     vi.useRealTimers();
   });
 });
