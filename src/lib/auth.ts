@@ -1,14 +1,14 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
-  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
-  signInWithRedirect,
   type Auth,
   type User,
 } from 'firebase/auth';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { currentPlatform } from './platform.ts';
 import { resolveApiUrl } from './apiBase.ts';
 
@@ -153,19 +153,6 @@ export const initAuth = (
 
   const auth = requireAuthInstance();
 
-  // Native WebViews cannot display auth popups; the redirect flow returns here.
-  if (currentPlatform.isNativeMobile) {
-    getRedirectResult(auth)
-      .then((result) => {
-        if (!result) return;
-        const credential = GoogleAuthProvider.credentialFromResult(result);
-        if (credential?.accessToken) {
-          cachedAccessToken = credential.accessToken;
-        }
-      })
-      .catch((e) => console.warn('Redirect sign-in could not be completed:', e?.code || 'unknown'));
-  }
-
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
@@ -239,10 +226,21 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     isSigningIn = true;
 
     if (currentPlatform.isNativeMobile) {
-      // Custom Tabs redirect flow: the WebView navigates away and initAuth
-      // resumes the session when the browser returns.
-      await signInWithRedirect(auth, provider);
-      return null;
+      // Google refuses sign-in inside embedded WebViews, so Android signs in natively.
+      // The classic Google Sign-In path (not Credential Manager) is the one that can
+      // grant the Gmail scope and return an OAuth access token.
+      const native = await FirebaseAuthentication.signInWithGoogle({
+        scopes: GMAIL_SCOPES,
+        useCredentialManager: false,
+      });
+      const idToken = native.credential?.idToken;
+      const accessToken = native.credential?.accessToken;
+      if (!idToken || !accessToken) throw new Error('Google did not grant Gmail access');
+      // Set before Firebase signs in: its auth listener fires immediately and reads this.
+      cachedAccessToken = accessToken;
+      const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken, accessToken));
+      await registerServerSession(accessToken);
+      return { user: result.user, accessToken };
     }
 
     const result = await signInWithPopup(auth, provider);
@@ -282,5 +280,7 @@ export const logout = async () => {
     console.warn('Server session cleanup skipped:', e instanceof Error ? e.message : 'unreachable');
   }
   await requireAuthInstance().signOut();
+  // Forget the native Google account too, so the next sign-in can pick a different one.
+  if (currentPlatform.isNativeMobile) await FirebaseAuthentication.signOut().catch(() => {});
   cachedAccessToken = null;
 };

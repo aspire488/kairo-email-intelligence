@@ -24,6 +24,7 @@
     "test:agensi": "vitest run tests/agensi"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "^8.7.0",
     "@capacitor/android": "^8.6.0",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.0",
@@ -64,6 +65,9 @@
     "node": ">=22.13"
   },
   "overrides": {
-    "@grpc/grpc-js": "^1.13.6"
+    "@grpc/grpc-js": "^1.13.6",
+    "@capacitor-firebase/authentication": {
+      "firebase": "$firebase"
+    }
   }
 }

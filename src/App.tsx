@@ -1244,7 +1244,7 @@ export default function App() {
       <MobileBottomNav
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        unreadCount={emails.filter((e) => e.isUnread).length}
+        unreadCount={emails.filter((e) => e.isUnread && (e.classification?.priority ?? 9) <= 1).length}
         criticalCount={emails.filter((e) => e.classification?.priority === 0).length}
       />
 
