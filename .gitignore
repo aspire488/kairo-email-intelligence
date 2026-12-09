@@ -28,3 +28,6 @@ src-tauri/gen/
 
 # Capacitor-synced web build (contains bundled client config)
 android/app/src/main/assets/public/
+
+# Firebase Android config (holds the project API key; download from Firebase console)
+android/app/google-services.json

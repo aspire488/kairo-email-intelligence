@@ -16,6 +16,11 @@ const config: CapacitorConfig = {
     },
     Haptics: {},
     Preferences: {},
+    // Native Google sign-in only hands tokens to the web Firebase SDK, which owns the session.
+    FirebaseAuthentication: {
+      skipNativeAuth: true,
+      providers: ['google.com'],
+    },
   },
 };
 
