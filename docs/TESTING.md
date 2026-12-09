@@ -51,14 +51,6 @@ A debug APK was built locally: `app-debug.apk`, 4,652,997 bytes, sha256 `5862fd3
 
 Native builds need `VITE_API_BASE_URL` to point to a deployed HTTPS KAIRO server. Google sign-in in the Android WebView uses `signInWithRedirect`, which Google may block.
 
-## Desktop (Tauri) build
-
-```bash
-npx tauri build --bundles nsis
-```
-
-Not verified. On the development machine the local build was blocked by a Windows Application Control policy (os error 4551). The policy was not bypassed. The CI job `desktop` (`workflow_dispatch`, `windows-latest`) builds it, and it has not been run yet.
-
 ## iOS
 
 Unsupported here. It needs macOS and Xcode.
@@ -77,6 +69,5 @@ Prerequisite: the Gmail API must be enabled in the Google Cloud project.
 
 - Archive, label and send actions against a real mailbox.
 - Android on a physical device or emulator.
-- The desktop build.
 - iOS.
 - The Agensi email find, verify and company enrichment adapters. They return "unavailable".

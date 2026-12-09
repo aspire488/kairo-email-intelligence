@@ -1,8 +1,7 @@
 # KAIRO — Security Audit (Phase 3)
 
 Scope: the whole repository at `38b99ca`, with emphasis on the Express API, Firebase ID-token
-verification, session handling, the Gmail client, AI prompt handling, Android packaging, and the
-Tauri configuration. This is a source review plus executable tests, not a scanner run.
+verification, session handling, the Gmail client, AI prompt handling, and Android packaging. This is a source review plus executable tests, not a scanner run.
 
 Status legend: **Fixed & retested** / **Mitigated** / **Open (non-blocking)** / **Unverified (blocked)**
 
@@ -122,7 +121,7 @@ Playwright (`content-security-policy` header present on the document, page still
 
 ---
 
-## 4. Mobile and desktop packaging
+## 4. Mobile packaging
 
 | Finding | Severity | Status |
 |---|---|---|
@@ -131,8 +130,7 @@ Playwright (`content-security-policy` header present on the document, page still
 | `usesCleartextTraffic` unset | P2 | **Fixed** — explicitly `false`; `capacitor.config.ts` already `cleartext: false` |
 | Broad permissions from plugins (`SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`) | P3 | **Open** — inherited from `@capacitor/local-notifications`; trimming them risks breaking scheduled notifications that the app declares |
 | Unverified HTTPS app-link filter for `kairo.ai` | P3 | **Fixed** — removed; a `kairo://` scheme filter remains. HTTPS app links need `assetlinks.json`, which does not exist |
-| Tauri CSP allowed `unsafe-eval` and any `https:` origin | P2 | **Fixed** — `script-src 'self'`, explicit `connect-src` allowlist |
-| Tauri capabilities absent | P2 | **Fixed** — minimal `capabilities/default.json` |
+| Tauri desktop CSP and capabilities (`unsafe-eval`, any `https:` origin, no capabilities file) | P2 | **Removed** — the Tauri desktop app was dropped, so these findings no longer apply |
 | Debug/release separation | — | APK verified as debug-signed (`CN=Android Debug`); release artifact remains unsigned and is **not** shippable |
 
 ---

@@ -10,7 +10,6 @@
 | API authorization & hardening | Vitest integration tests against a real Express listener on an ephemeral port |
 | Web application | Playwright in the installed Chrome against the production build |
 | Android application | Real APK installed on the connected Samsung SM-S911B via ADB |
-| Windows desktop | Attempted Tauri build; blocked by OS policy (see Windows results) |
 
 ## Commands
 

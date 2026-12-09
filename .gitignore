@@ -19,8 +19,6 @@ docs/qa/evidence/playwright-report/
 # Native build output
 android/.gradle/
 android/app/build/
-src-tauri/target/
-src-tauri/gen/
 
 # Server database (sessions, sync state)
 .data/

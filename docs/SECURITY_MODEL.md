@@ -40,7 +40,7 @@ This page lists the trust boundaries, the controls in place, and the known open 
 | 512 kb request body limit | Implemented |
 | Per-item validation on AI inputs | Implemented |
 | Prototype-pollution key rejection | Implemented |
-| CORS allowlist: Tauri and Capacitor origins plus `KAIRO_ALLOWED_ORIGINS`. No wildcard, no credentials | Implemented |
+| CORS allowlist: Capacitor origins plus `KAIRO_ALLOWED_ORIGINS`. No wildcard, no credentials | Implemented |
 | CSRF: not applicable, because the API uses bearer tokens | Not applicable |
 | Security headers and production Content Security Policy | Implemented |
 | Generic error bodies | Implemented |

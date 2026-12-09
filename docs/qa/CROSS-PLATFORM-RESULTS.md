@@ -1,5 +1,7 @@
 # KAIRO — Cross-Platform Consistency
 
+> **Update 2026-12-09:** the Windows desktop (Tauri) app was removed. KAIRO ships as the web app (installable from the browser) and the Android app. Desktop rows below are kept as a historical record.
+
 | Capability | Web | Android (S23) | Windows desktop |
 |---|---|---|---|
 | Build artifact produced | yes (`dist/`) | yes (debug APK) | **no** (blocked) |

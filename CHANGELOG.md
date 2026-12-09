@@ -30,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Security (full product pass)
 - A Firebase web key was committed in a tracked Android bundle (commit `3206b8a`). The owner must restrict or rotate it in Google Cloud. This was not done.
 
+### Removed
+- Removed the Tauri desktop app; desktop users install KAIRO from the browser instead.
+
 ### Added
 - Repository contribution, security, support, and community standards.
 - MIT License.

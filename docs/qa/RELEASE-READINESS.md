@@ -1,5 +1,7 @@
 # KAIRO — Release Readiness
 
+> **Update 2026-12-09:** the Windows desktop (Tauri) app was removed. KAIRO ships as the web app (installable from the browser) and the Android app. Desktop rows below are kept as a historical record.
+
 ## Gate status
 
 | Gate | Required | Actual | Status |

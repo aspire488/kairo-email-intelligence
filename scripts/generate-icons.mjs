@@ -1,13 +1,10 @@
-// Generates the icon set required by the Tauri Windows bundler.
+// Generates the installable web app (PWA) icons in public/.
 // Uses the KAIRO palette (forest #263B31, paper #F5F0E8, vermilion #E65038).
 // No external image tooling is required: PNGs are encoded directly and the ICO
 // embeds a PNG payload, which Windows Vista and later support.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-
-const OUT_DIR = path.join('src-tauri', 'icons');
-fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const FOREST = [0x26, 0x3b, 0x31];
 const PAPER = [0xf5, 0xf0, 0xe8];
@@ -117,41 +114,6 @@ function makePixelFn(size) {
     return [...FOREST, 255];
   };
 }
-
-function writePng(name, size) {
-  const buffer = encodePng(size, makePixelFn(size));
-  fs.writeFileSync(path.join(OUT_DIR, name), buffer);
-  return buffer;
-}
-
-const png32 = writePng('32x32.png', 32);
-writePng('128x128.png', 128);
-writePng('128x128@2x.png', 256);
-const png256 = writePng('icon.png', 256);
-writePng('Square150x150Logo.png', 150);
-writePng('Square44x44Logo.png', 44);
-writePng('StoreLogo.png', 50);
-
-// ICO container with a single 256x256 PNG frame (valid for Windows installers).
-const icoHeader = Buffer.alloc(6);
-icoHeader.writeUInt16LE(0, 0);
-icoHeader.writeUInt16LE(1, 2);
-icoHeader.writeUInt16LE(1, 4);
-
-const icoEntry = Buffer.alloc(16);
-icoEntry[0] = 0; // 256 px
-icoEntry[1] = 0; // 256 px
-icoEntry[2] = 0;
-icoEntry[3] = 0;
-icoEntry.writeUInt16LE(1, 4); // planes
-icoEntry.writeUInt16LE(32, 6); // bit depth
-icoEntry.writeUInt32LE(png256.length, 8);
-icoEntry.writeUInt32LE(22, 12); // offset
-
-fs.writeFileSync(path.join(OUT_DIR, 'icon.ico'), Buffer.concat([icoHeader, icoEntry, png256]));
-
-console.log(`Wrote ${fs.readdirSync(OUT_DIR).length} icon files to ${OUT_DIR}`);
-console.log(`32x32.png: ${png32.length} bytes, icon.ico: ${fs.statSync(path.join(OUT_DIR, 'icon.ico')).size} bytes`);
 
 // Installable web app (PWA) icons, served from public/.
 for (const [name, size] of [['icon-192.png', 192], ['icon-512.png', 512], ['apple-touch-icon.png', 180]]) {

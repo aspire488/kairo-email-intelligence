@@ -8,7 +8,7 @@ This branch covers two products with separate verdicts: the KAIRO app, and the A
 
 - KAIRO web app: deployed over HTTPS at https://kairo-email-intelligence.vercel.app (Vercel + Turso), verified with the owner's Gmail: sign-in, sync, triage, chat and light/dark. Ready for the owner and invited testers. Not ready for the general public until Google OAuth verification for `gmail.modify` is granted (until then Google shows an unverified-app warning and caps users at 100 test users).
 - Installable web app (PWA): manifest and icons ship with the site; desktop and phone installs from the browser are not yet verified on a device.
-- KAIRO Android, desktop, iOS: not release-ready. None is verified.
+- KAIRO Android, iOS: not release-ready. Neither is verified. The Tauri desktop app was removed.
 - Agensi skill: the package is ready for submission review. The optional Agensi integrations are pending schema verification. It has not been uploaded.
 
 ## Condition at the start
@@ -71,7 +71,7 @@ See [APP_PLATFORM_STATUS.md](APP_PLATFORM_STATUS.md). In short:
 
 - Web: built and live-tested.
 - Android: debug APK built locally, not run on a phone.
-- Desktop (Tauri): local build blocked, CI build not yet run.
+- Desktop: removed. Desktop users install the web app from their browser.
 - iOS: unsupported here.
 
 ## Agensi skill
@@ -87,6 +87,5 @@ See [APP_PLATFORM_STATUS.md](APP_PLATFORM_STATUS.md). In short:
 2. Complete Google OAuth app verification for the `gmail.modify` scope before public users.
 3. Restrict or rotate the old Firebase web key in Google Cloud. The owner must do this. We did not.
 4. Add native Android sign-in (native Google sign-in plugin, SHA-1 registered in Firebase).
-5. Run the desktop CI job.
-6. Build and test iOS on a Mac.
-7. Verify the Agensi tool schemas with Agensi.
+5. Build and test iOS on a Mac.
+6. Verify the Agensi tool schemas with Agensi.

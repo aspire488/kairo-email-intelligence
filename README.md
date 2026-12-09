@@ -127,7 +127,7 @@ flowchart TD
 | Surface | Direction |
 |:--|:--|
 | Web | Primary workspace |
-| Desktop | Tauri 2 client scaffolding |
+| Desktop | Removed. Desktop users install the web app from their browser |
 | Android | Capacitor client scaffolding |
 | iOS | Capacitor project scaffolding |
 
@@ -150,7 +150,7 @@ Email is untrusted input. KAIRO treats it that way.
 ## Technology
 
 <p align="center">
-<img src="https://skillicons.dev/icons?i=react,ts,nodejs,express,firebase,googlecloud,android,tauri&theme=light" alt="React, TypeScript, Node.js, Express, Firebase, Google Cloud, Android and Tauri"/>
+<img src="https://skillicons.dev/icons?i=react,ts,nodejs,express,firebase,googlecloud,android&theme=light" alt="React, TypeScript, Node.js, Express, Firebase, Google Cloud and Android"/>
 </p>
 
 | Layer | Technology |
@@ -161,7 +161,6 @@ Email is untrusted input. KAIRO treats it that way.
 | Email | Gmail API + OAuth |
 | Reasoning | Google Gemini via `@google/genai` |
 | Identity | Firebase Authentication + server-side ID-token verification |
-| Desktop | Tauri 2 |
 | Mobile | Capacitor 8 |
 
 ## Local development
@@ -205,7 +204,7 @@ session or a demo mailbox; a signed-out build shows the welcome page and says wh
 6. Run `npm run check:auth`. It reports which values are missing or still placeholders without ever
    printing a secret.
 
-For Android and desktop builds, also set `VITE_API_BASE_URL` to the deployed API origin and rebuild:
+For Android builds, also set `VITE_API_BASE_URL` to the deployed API origin and rebuild:
 installed builds load their UI locally and cannot resolve a relative `/api`.
 
 The Vite development server is configured for port `3000`. To run the Express server:
@@ -233,7 +232,7 @@ npm run lint
 | Classification | Deterministic classifier + Gemini service |
 | Inbox chat | Gemini chat service and chat workspace |
 | OSS intelligence | Dedicated OSS intelligence view |
-| Desktop / mobile | Tauri and Capacitor project scaffolding |
+| Mobile | Capacitor project scaffolding |
 | Release | Native packaging, device validation, and full security review remain release gates |
 
 ## Contributing

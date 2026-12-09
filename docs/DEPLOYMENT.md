@@ -13,7 +13,7 @@ Source: `.env.example`. Copy it with `cp .env.example .env` for local use. `.env
 | `GEMINI_API_KEY` | Server-side Gemini key. Without it the AI routes return 503 | For AI features |
 | `FIREBASE_PROJECT_ID` | Firebase project whose ID tokens the server validates. Must match `VITE_FIREBASE_PROJECT_ID` | Yes |
 | `VITE_FIREBASE_*` | Public Firebase web config, embedded in the client bundle at build time | Yes for the web app |
-| `VITE_API_BASE_URL` | API origin for native builds (Capacitor Android, Tauri desktop). Leave empty when the same host serves the app and API | Native builds |
+| `VITE_API_BASE_URL` | API origin for native builds (Capacitor Android). Leave empty when the same host serves the app and API | Native builds |
 | `NODE_ENV` | Set to `production` in production | Yes |
 | `PORT` | Server port. Default in `.env.example`: `3000` | No |
 | `HOST` | Bind address. Default in `.env.example`: `0.0.0.0` | No |
@@ -67,10 +67,6 @@ The schema is created on first request. Local dev and Render keep using the file
 1. Enable the Gmail API.
 2. Configure the OAuth consent screen with the `gmail.modify` scope.
 3. `gmail.modify` is a restricted scope. Google OAuth verification is needed for more than 100 users or for public launch.
-
-## Desktop CSP
-
-The Tauri desktop app's `connect-src` must include the deployed API origin. Edit `src-tauri/tauri.conf.json`. Status: Requires configuration. The current file does not include it.
 
 ## Backup
 

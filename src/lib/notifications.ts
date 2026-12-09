@@ -123,7 +123,7 @@ export async function dispatchNotification(
     return;
   }
 
-  // Desktop Web / Tauri notification
+  // Web notification
   if (typeof Notification !== 'undefined') {
     if (Notification.permission === 'granted') {
       new Notification(payload.title, {

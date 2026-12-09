@@ -401,7 +401,13 @@ export default function App() {
     async (accessToken: string) => {
       setIsSyncing(true);
       try {
-        const { messages } = await listGmailMessages(accessToken, { maxResults: 35 });
+        // Newest mail, plus recent non-GitHub mail: a burst of notifications must not starve School, Career and the rest.
+        const [recent, beyond] = await Promise.all([
+          listGmailMessages(accessToken, { maxResults: 35 }),
+          listGmailMessages(accessToken, { q: '-from:notifications@github.com', maxResults: 25 }).catch(() => ({ messages: [] })),
+        ]);
+        const seen = new Set<string>();
+        const messages = [...recent.messages, ...beyond.messages].filter((m) => !seen.has(m.id) && seen.add(m.id));
         if (messages.length === 0) {
           setEmails([]);
           setIsSyncing(false);

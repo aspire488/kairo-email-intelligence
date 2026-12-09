@@ -126,11 +126,11 @@ export function createRateLimiter(options: RateLimitOptions) {
 }
 
 /**
- * Native shells (Tauri desktop, Capacitor mobile) call the API from their own origins.
+ * The Capacitor mobile shell calls the API from their own origins.
  * Only those origins, plus any listed in KAIRO_ALLOWED_ORIGINS, are allowed. Auth is a
  * bearer header, never a cookie, so credentials are not enabled and CSRF does not apply.
  */
-const NATIVE_ORIGINS = ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'capacitor://localhost', 'https://localhost', 'http://localhost'];
+const NATIVE_ORIGINS = ['capacitor://localhost', 'https://localhost', 'http://localhost'];
 
 export function corsAllowlist(extra = process.env.KAIRO_ALLOWED_ORIGINS || '') {
   const allowed = new Set([...NATIVE_ORIGINS, ...extra.split(',').map((o) => o.trim()).filter(Boolean)]);

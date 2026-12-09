@@ -14,7 +14,7 @@
 | `vite build` | Passes, with a single 797 kB JS chunk and the >500 kB size warning |
 | CI workflows | None. No `.github/workflows` existed. |
 
-Existing QA reports in `docs/qa/` cover Android (Samsung S23), web, Windows desktop, and a security audit. They exist. This audit did not re-verify them.
+Existing QA reports in `docs/qa/` cover Android (Samsung S23), web, and a security audit. They exist. This audit did not re-verify them.
 
 ## Feature matrix
 
@@ -22,7 +22,7 @@ Columns: **Implemented** (code exists), **Tested** (automated test covers it), *
 
 | Feature | Implemented | Tested | Working | Findings |
 |---------|-------------|--------|---------|----------|
-| Gmail auth | Yes | Not verified | Not verified | Firebase Google popup in `src/lib/auth.ts`. Scopes: `gmail.modify` and `gmail.labels` (labels scope is redundant). Hardcoded personal `login_hint`. Access token kept in memory only (good). Native (Tauri/Capacitor) OAuth flow not verified. |
+| Gmail auth | Yes | Not verified | Not verified | Firebase Google popup in `src/lib/auth.ts`. Scopes: `gmail.modify` and `gmail.labels` (labels scope is redundant). Hardcoded personal `login_hint`. Access token kept in memory only (good). Native (Capacitor) OAuth flow not verified. |
 | Inbox sync | Yes | Not verified | Not verified | `listGmailMessages` and `getGmailMessage` are wired. Search results overwrite inbox state. Per-message failures are swallowed. |
 | Classification | Yes | Partial | Not verified | Deterministic rules are tested. Gemini output is not schema-validated; IDs and enums are trusted. |
 | Priority inbox | Yes | Not verified | Partial | Archive goes through a confirmation, then the real Gmail API. Failures are shown with `alert()`. |
@@ -41,7 +41,7 @@ Columns: **Implemented** (code exists), **Tested** (automated test covers it), *
 | Notifications | Yes | Not verified | Not verified | `src/lib/notifications.ts` exists. Not verified. |
 | Biometric gate | Yes (fake) | Not verified | Broken | Modal always succeeds after 700 ms. No biometric plugin installed. |
 | Demo mode | No | No | No | `isDemoMode` is hardcoded `false`. Demo toggle and usability-environment toggle are no-ops. `DEMO_EMAILS` is unused. |
-| Desktop (Tauri) | Yes | Not verified | Not verified | Strict CSP (no `unsafe-inline` scripts), but `connect-src` lacks the API origin. Capabilities include `global-shortcut` and `autostart`. |
+| Desktop | Removed | Not applicable | Not applicable | The Tauri desktop app was dropped after this audit. Its findings no longer apply. |
 | Android (Capacitor) | Yes | Not verified | Not verified | `allowBackup=false`, cleartext disabled. Capacitor Preferences is described as secure but is not Keystore-encrypted. |
 | iOS | Scaffolding only | No | No | Cannot be built on Windows. |
 | Agensi skill | No | No | No | Did not exist. |

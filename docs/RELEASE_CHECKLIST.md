@@ -5,14 +5,13 @@ Use one checklist per release. Tick each box only after you have seen the eviden
 ## A. KAIRO app
 
 - [ ] Tests green (`npm test`)
-- [ ] CI green (`checks` job; `desktop` and `android` if those platforms ship)
+- [ ] CI green (`checks` job; `android` if that platform ships)
 - [ ] Production dependency audit clean (command not verified in this repository). Known exception: dev-only `@capacitor/cli` → `tar` 7.x advisory (see SECURITY_MODEL.md)
 - [ ] Firebase web API key restricted in Google Cloud, and rotated if the owner decides so
 - [ ] Google OAuth verification completed for `gmail.modify` (required for more than 100 users or public launch)
 - [ ] `KAIRO_DATA_KEY` set (64 hex characters) in the production environment
 - [ ] `KAIRO_DB_PATH` points to a persistent volume
-- [ ] Tauri `connect-src` in `src-tauri/tauri.conf.json` includes the deployed API origin
-- [ ] Native Google sign-in verified on devices (Tauri and Android)
+- [ ] Native Google sign-in verified on devices (Android)
 - [ ] iOS build run on macOS with Xcode
 - [ ] Manual QA pass completed; results recorded in `docs/qa/`
 
