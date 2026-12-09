@@ -1,31 +1,33 @@
 #!/usr/bin/env bash
-set -e
+# iOS artifacts require macOS with Xcode. This script never pretends to produce
+# an archive on other platforms.
+set -euo pipefail
+cd "$(dirname "$0")/.."
 
 echo "=================================================="
-echo "KAIRO — CAPACITOR iOS BUILD & PACKAGING"
-echo "Target Artifacts: iOS Archive (xcarchive), IPA distribution package"
+echo "KAIRO — CAPACITOR iOS BUILD"
 echo "=================================================="
 
-# 1. Build frontend Vite production bundle
-echo "[1/4] Building production frontend assets..."
+echo "[1/3] Building production web assets..."
 npm run build
 
-# 2. Check Xcode toolchain
-echo "[2/4] Verifying Xcode toolchain..."
-if ! command -v xcodebuild &> /dev/null; then
-    echo "(!) Xcode toolchain is macOS-exclusive and not present in this Linux environment."
-    echo "    On macOS machines with Xcode 15+ installed:"
-    echo "    1. Run: npx cap sync ios"
-    echo "    2. cd ios/App && pod install"
-    echo "    3. Archive: xcodebuild -workspace App.xcworkspace -scheme App -archivePath build/KAIRO.xcarchive archive"
-    echo "    4. Export IPA: xcodebuild -exportArchive -archivePath build/KAIRO.xcarchive -exportPath build/ -exportOptionsPlist exportOptions.plist"
-    echo "    iOS project manifests and Podfile verified at ios/App/."
-    exit 0
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "ERROR: iOS builds require macOS with Xcode 15+. This host is $(uname -s)."
+  echo "       No iOS artifact was produced."
+  exit 1
 fi
 
-# 3. Synchronize Capacitor web assets
-echo "[3/4] Syncing web assets to native iOS project..."
+if ! command -v xcodebuild >/dev/null 2>&1; then
+  echo "ERROR: xcodebuild not found. Install Xcode 15+."
+  exit 1
+fi
+
+echo "[2/3] Syncing web assets into the native project..."
 npx cap sync ios
 
-# 4. Compile if xcodebuild available
-echo "[4/4] iOS project ready in ios/App/."
+echo "[3/3] Building an unsigned archive..."
+cd ios/App
+xcodebuild -workspace App.xcworkspace -scheme App \
+  -archivePath build/KAIRO.xcarchive archive CODE_SIGNING_ALLOWED=NO
+
+echo "Archive: ios/App/build/KAIRO.xcarchive"
