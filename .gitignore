@@ -25,3 +25,6 @@ src-tauri/gen/
 # Server database (sessions, sync state)
 .data/
 .vercel/
+
+# Capacitor-synced web build (contains bundled client config)
+android/app/src/main/assets/public/
