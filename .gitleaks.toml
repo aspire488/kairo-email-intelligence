@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "NS_MIGRATED_KEY is a fixed localStorage migration marker, not a credential."
+  condition = "AND"
+  paths = ['''^src/lib/storage\.ts$''']
+  regexTarget = "line"
+  regexes = [ '''NS_MIGRATED_KEY\s*=\s*'kairo_ns_migrated_v1';''' ]

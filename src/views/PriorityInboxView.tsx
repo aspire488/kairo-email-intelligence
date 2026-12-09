@@ -1,19 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Search,
-  Reply,
-  Sliders,
-  Archive,
-  Paperclip,
-  CheckCircle2,
-  Clock,
-  Sparkles,
-  ExternalLink,
-  ChevronRight,
-  ShieldAlert,
-  AlertCircle,
-} from 'lucide-react';
+import { Archive, ArrowBendUpLeft, ArrowSquareOut, CaretRight, CheckCircle, Clock, MagnifyingGlass, Paperclip, ShieldWarning, SlidersHorizontal, Sparkle, WarningCircle } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
+import { EmptyState } from '../components/EmptyState.tsx';
+import { isAutomatedSender } from '../lib/mailboxProfile.ts';
 
 interface PriorityInboxViewProps {
   emails: EmailMessage[];
@@ -21,6 +10,8 @@ interface PriorityInboxViewProps {
   onOpenReply: (email: EmailMessage) => void;
   onOpenCorrection: (email: EmailMessage) => void;
   onArchiveEmail?: (email: EmailMessage) => void;
+  onSync?: () => void;
+  isSyncing?: boolean;
 }
 
 export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
@@ -29,6 +20,8 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
   onOpenReply,
   onOpenCorrection,
   onArchiveEmail,
+  onSync,
+  isSyncing,
 }) => {
   const [filter, setFilter] = useState<'all' | 'critical' | 'important' | 'action_required' | 'unread'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -76,40 +69,38 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
       <div className="border-b border-[var(--color-border)] pb-5 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
           <div>
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
-              Curation Docket
-            </span>
-            <h1 className="font-editorial text-4xl text-[var(--color-text-primary)] font-normal mt-0.5">
-              Priority Inbox
+            <h1 className="font-editorial text-2xl sm:text-3xl text-[var(--color-text-primary)]">
+              Priority
             </h1>
+            <p className="mt-1 text-sm text-[var(--color-text-secondary)]">Critical (P0) and important (P1) mail, newest first.</p>
           </div>
 
           <div className="flex items-center gap-2 text-xs font-mono-tech text-[var(--color-text-secondary)]">
             <span>{filteredEmails.length} messages</span>
             <span>·</span>
-            <span>{priorityEmails.filter((e) => e.isUnread).length} unread</span>
+            <span>{filteredEmails.filter((e) => e.isUnread).length} unread</span>
           </div>
         </div>
 
-        {/* Filter controls & Search */}
+        {/* Filter controls and search */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mt-5">
           {/* Segmented Filter Buttons */}
-          <div className="flex items-center gap-1 p-1 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] overflow-x-auto rounded-lg">
             <button
               onClick={() => setFilter('all')}
               className={`px-3 py-1 text-xs transition-colors ${
                 filter === 'all'
-                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium shadow-xs'
+                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium '
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
-              All Priority ({priorityEmails.length})
+              All priority ({priorityEmails.length})
             </button>
             <button
               onClick={() => setFilter('critical')}
               className={`px-3 py-1 text-xs transition-colors ${
                 filter === 'critical'
-                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-oxide)] font-medium shadow-xs'
+                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-oxide)] font-medium '
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
@@ -119,7 +110,7 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
               onClick={() => setFilter('important')}
               className={`px-3 py-1 text-xs transition-colors ${
                 filter === 'important'
-                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-forest)] font-medium shadow-xs'
+                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-forest)] font-medium '
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
@@ -129,17 +120,17 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
               onClick={() => setFilter('action_required')}
               className={`px-3 py-1 text-xs transition-colors ${
                 filter === 'action_required'
-                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-brass)] font-medium shadow-xs'
+                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-brass)] font-medium '
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
-              Action Required
+              Needs action
             </button>
             <button
               onClick={() => setFilter('unread')}
               className={`px-3 py-1 text-xs transition-colors ${
                 filter === 'unread'
-                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium shadow-xs'
+                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium '
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
@@ -147,15 +138,15 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
             </button>
           </div>
 
-          {/* Quick Search */}
+          {/* Quick search */}
           <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]" />
+            <MagnifyingGlass className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter priority..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[var(--color-surface-main)] border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-forest)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]"
+              placeholder="Filter priority" aria-label="Filter priority mail"
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[var(--color-surface-main)] border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-forest)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] rounded-md"
             />
           </div>
         </div>
@@ -163,16 +154,19 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
 
       {/* Split-Pane Layout */}
       {filteredEmails.length === 0 ? (
-        <div className="p-12 text-center bg-[var(--color-surface-main)] border border-[var(--color-border)]">
-          <p className="font-editorial text-2xl text-[var(--color-text-primary)]">
-            No communications meet this criterion.
-          </p>
-          <p className="text-xs text-[var(--color-text-secondary)] mt-1.5">
-            Your high-priority communication docket is currently clear.
-          </p>
-        </div>
+        <EmptyState
+          title={priorityEmails.length === 0 ? 'No priority mail yet' : 'Nothing matches these filters'}
+          body={
+            priorityEmails.length === 0
+              ? 'Critical and important messages will appear here after your next sync.'
+              : 'Clear the filter or search to see all priority mail.'
+          }
+          actionLabel={priorityEmails.length === 0 && onSync ? 'Sync now' : undefined}
+          onAction={onSync}
+          busy={isSyncing}
+        />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 border border-[var(--color-border)] bg-[var(--color-surface-main)] min-h-[680px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 border border-[var(--color-border)] bg-[var(--color-surface-main)] min-h-[680px] rounded-lg">
           {/* LEFT PANE: Message List (5 cols on lg) */}
           <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-[var(--color-border)] flex flex-col h-[700px] overflow-y-auto divide-y divide-[var(--color-border)]">
             {filteredEmails.map((email) => {
@@ -192,10 +186,6 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
                       : 'hover:bg-[var(--color-surface-hover)]'
                   }`}
                 >
-                  {/* Active Indicator Bar */}
-                  {isSelected && (
-                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-[var(--color-forest)]" />
-                  )}
 
                   <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -207,7 +197,7 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
                       </span>
                     </div>
 
-                    <span className="font-mono-tech text-[10px] text-[var(--color-text-secondary)] shrink-0">
+                    <span className="font-mono-tech text-xs text-[var(--color-text-secondary)] shrink-0">
                       {new Date(email.date).toLocaleDateString(undefined, {
                         month: 'short',
                         day: 'numeric',
@@ -217,17 +207,17 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
 
                   <div className="flex items-center gap-2 mb-1.5">
                     <span
-                      className={`font-mono-tech text-[10px] ${
-                        isCritical ? 'text-[var(--color-oxide)] font-semibold' : 'text-[var(--color-forest)] font-medium'
-                      }`}
-                    >
-                      {isCritical ? 'CRITICAL' : 'IMPORTANT'}
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${isCritical ? 'bg-[var(--color-vermilion)]' : 'bg-[var(--color-text-tertiary)]'}`}
+                    />
+                    <span className="text-xs font-medium text-[var(--color-text-secondary)]">
+                      {isCritical ? 'Critical' : 'Important'}
                     </span>
                     {email.classification?.action_required && (
                       <>
                         <span className="text-[var(--color-border)] text-xs">·</span>
-                        <span className="font-mono-tech text-[10px] text-[var(--color-brass)]">
-                          ACTION REQ
+                        <span className="text-xs text-[var(--color-brass)]">
+                          Needs action
                         </span>
                       </>
                     )}
@@ -237,7 +227,7 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
                     {email.subject}
                   </h3>
 
-                  <p className="text-[11px] text-[var(--color-text-secondary)] line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2 leading-relaxed">
                     {email.snippet}
                   </p>
                 </div>
@@ -246,41 +236,44 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
           </div>
 
           {/* RIGHT PANE: Conversation Reading Panel (7 cols on lg) */}
-          <div className="lg:col-span-7 flex flex-col h-[700px] overflow-y-auto bg-[var(--color-surface-main)]">
+          <div className="lg:col-span-7 flex flex-col h-[700px] overflow-y-auto bg-[var(--color-surface-main)] rounded-lg">
             {activeEmail ? (
               <div className="p-6 sm:p-8 space-y-6 flex-1 flex flex-col">
                 {/* Panel Action Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--color-border)] text-xs">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`font-mono-tech text-xs font-semibold px-2 py-0.5 ${
+                      className={`text-xs font-medium px-2 py-0.5 ${
                         activeEmail.classification?.priority === 0
                           ? 'bg-[var(--color-oxide)]/10 text-[var(--color-oxide)]'
                           : 'bg-[var(--color-forest)]/10 text-[var(--color-forest)]'
                       }`}
                     >
-                      PRIORITY {activeEmail.classification?.priority} — {activeEmail.classification?.category}
+                      P{activeEmail.classification?.priority} · {activeEmail.classification?.category}
                     </span>
                     {activeEmail.classification?.action_required && (
-                      <span className="font-mono-tech text-xs px-2 py-0.5 bg-[var(--color-brass)]/10 text-[var(--color-brass)]">
-                        ACTION REQUIRED
+                      <span className="text-xs px-2 py-0.5 bg-[var(--color-brass)]/10 text-[var(--color-brass)]">
+                        Needs action
                       </span>
                     )}
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => onOpenReply(activeEmail)}
-                      className="px-3 py-1 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 transition-opacity flex items-center gap-1.5"
-                    >
-                      <Reply className="w-3.5 h-3.5" />
-                      <span>Draft Reply</span>
-                    </button>
+                    {/* Automated senders (no-reply, lists, notifications) cannot receive a meaningful reply. */}
+                    {!isAutomatedSender(activeEmail) && (
+                      <button
+                        onClick={() => onOpenReply(activeEmail)}
+                        className="px-3 py-1 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 transition-opacity flex items-center gap-1.5 rounded-md"
+                      >
+                        <ArrowBendUpLeft className="w-3.5 h-3.5" />
+                        <span>Draft reply</span>
+                      </button>
+                    )}
                     {onArchiveEmail && (
                       <button
                         onClick={() => onArchiveEmail(activeEmail)}
                         title="Archive from Priority Inbox"
-                        className="px-2.5 py-1 text-xs border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors flex items-center gap-1"
+                        className="px-2.5 py-1 text-xs border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors flex items-center gap-1 rounded-md"
                       >
                         <Archive className="w-3.5 h-3.5" />
                         <span>Archive</span>
@@ -291,7 +284,7 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
                       title="Adjust AI Classification"
                       className="p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors"
                     >
-                      <Sliders className="w-3.5 h-3.5" />
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -308,12 +301,12 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
                       <p className="text-[var(--color-text-primary)] font-medium">
                         {activeEmail.from}
                       </p>
-                      <p className="font-mono-tech text-[11px] text-[var(--color-text-tertiary)]">
+                      <p className="font-mono-tech text-xs text-[var(--color-text-tertiary)]">
                         To: {activeEmail.to}
                       </p>
                     </div>
 
-                    <div className="font-mono-tech text-[11px] text-right">
+                    <div className="font-mono-tech text-xs text-right">
                       {new Date(activeEmail.date).toLocaleString(undefined, {
                         dateStyle: 'medium',
                         timeStyle: 'short',
@@ -324,12 +317,12 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
 
                 {/* AI Intelligence Briefing / Synthesis Card */}
                 {activeEmail.classification && (
-                  <div className="p-4 bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] text-xs space-y-2">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-mono-tech uppercase tracking-wider text-[var(--color-text-secondary)]">
+                  <div className="p-4 bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] text-xs space-y-2 rounded-lg">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[var(--color-text-secondary)]">
                         KAIRO Intelligence Assessment
                       </span>
-                      <span className="font-mono-tech text-[var(--color-forest)]">
+                      <span className="text-[var(--color-forest)]">
                         {Math.round(activeEmail.classification.confidence * 100)}% Confidence
                       </span>
                     </div>
@@ -346,7 +339,7 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
 
                     {activeEmail.classification.action && (
                       <div className="pt-2 border-t border-[var(--color-border)]/50 flex items-center gap-2 text-[var(--color-oxide)] font-medium">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <WarningCircle className="w-4 h-4 shrink-0" />
                         <span>Recommended: {activeEmail.classification.action}</span>
                       </div>
                     )}
@@ -372,8 +365,8 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
               </div>
             ) : (
               <div className="m-auto text-center p-8 text-[var(--color-text-secondary)]">
-                <p className="font-editorial text-xl italic text-[var(--color-text-primary)]">
-                  Select correspondence from the list to review.
+                <p className="font-editorial text-xl text-[var(--color-text-primary)]">
+                  Select a message to read it here.
                 </p>
               </div>
             )}

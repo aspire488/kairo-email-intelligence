@@ -1,168 +1,72 @@
 import React from 'react';
-import {
-  GraduationCap,
-  Briefcase,
-  Newspaper,
-  Search,
-  History,
-  Smartphone,
-  Fingerprint,
-  Settings,
-  FlaskConical,
-  ChevronRight,
-  Shield,
-} from 'lucide-react';
+import { CaretRight, ClockCounterClockwise, DeviceMobile, Gear } from '@phosphor-icons/react';
+import type { NavItem } from '../components/Sidebar.tsx';
 
 interface MobileMoreHubViewProps {
   onNavigateTab: (tabId: string) => void;
   onOpenDevices: () => void;
-  onOpenBiometrics: () => void;
-  onOpenUsabilityTesting: () => void;
+  /** Focus areas in mailbox order, followed by the remaining views. */
+  focusItems: NavItem[];
   userEmail: string | null;
 }
 
 export const MobileMoreHubView: React.FC<MobileMoreHubViewProps> = ({
   onNavigateTab,
   onOpenDevices,
-  onOpenBiometrics,
-  onOpenUsabilityTesting,
+  focusItems,
   userEmail,
 }) => {
-  const sections = [
+  const sections: { title: string; items: { id: string; label: string; icon: NavItem['icon']; badge?: number; action: () => void }[] }[] = [
     {
-      title: 'Correspondences',
-      items: [
-        {
-          id: 'personal',
-          label: 'Academic & Personal',
-          description: 'Faculty, thesis committee, and personal correspondence',
-          icon: GraduationCap,
-          action: () => onNavigateTab('personal'),
-        },
-        {
-          id: 'career',
-          label: 'Career & Opportunities',
-          description: 'Recruiters, engineering opportunities, and interviews',
-          icon: Briefcase,
-          action: () => onNavigateTab('career'),
-        },
-        {
-          id: 'newsletters',
-          label: 'Newsletters & Digests',
-          description: 'Suppressed marketing digests and technical newsletters',
-          icon: Newspaper,
-          action: () => onNavigateTab('newsletters'),
-        },
-      ],
+      title: 'Focus areas',
+      items: focusItems.map((i) => ({ ...i, action: () => onNavigateTab(i.id) })),
     },
     {
-      title: 'Operations & Intelligence',
+      title: 'Records and account',
       items: [
-        {
-          id: 'search',
-          label: 'Smart Natural Language Search',
-          description: 'Query correspondence with semantic intent',
-          icon: Search,
-          action: () => onNavigateTab('search'),
-        },
-        {
-          id: 'history',
-          label: 'Operations Audit Trail',
-          description: 'Complete log of automated classifications and actions',
-          icon: History,
-          action: () => onNavigateTab('history'),
-        },
-      ],
-    },
-    {
-      title: 'Cross-Platform & Security',
-      items: [
-        {
-          id: 'devices',
-          label: 'Connected Devices',
-          description: 'Manage active Windows, Android, iOS, and Web sessions',
-          icon: Smartphone,
-          action: onOpenDevices,
-        },
-        {
-          id: 'biometrics',
-          label: 'Biometric App Lock',
-          description: 'Configure Touch ID, Face ID, or PIN screen lock',
-          icon: Fingerprint,
-          action: onOpenBiometrics,
-        },
-        {
-          id: 'testing',
-          label: 'Usability Testing Suite',
-          description: 'Run 10-task usability test protocol & SUS evaluator',
-          icon: FlaskConical,
-          action: onOpenUsabilityTesting,
-        },
-        {
-          id: 'settings',
-          label: 'Preferences & System Settings',
-          description: 'Notification rules, dry-run mode, and label hierarchy',
-          icon: Settings,
-          action: () => onNavigateTab('settings'),
-        },
+        { id: 'history', label: 'Activity log', icon: ClockCounterClockwise, action: () => onNavigateTab('history') },
+        { id: 'devices', label: 'Devices', icon: DeviceMobile, action: onOpenDevices },
+        { id: 'settings', label: 'Settings', icon: Gear, action: () => onNavigateTab('settings') },
       ],
     },
   ];
 
   return (
-    <div className="max-w-xl mx-auto space-y-6 pb-20">
-      <div className="border-b border-[var(--color-border)] pb-4">
-        <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
-          Hub & Configuration
-        </span>
-        <h1 className="font-editorial text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
-          Workspace Navigation
-        </h1>
-        {userEmail && (
-          <p className="text-xs font-mono-tech text-[var(--color-forest)] mt-1">
-            {userEmail}
-          </p>
-        )}
+    <div className="mx-auto max-w-xl space-y-6 pb-20">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">More</h1>
+        {userEmail && <p className="mt-1 font-mono-tech text-xs text-[var(--color-text-secondary)]">{userEmail}</p>}
       </div>
 
-      <div className="space-y-6">
-        {sections.map((section) => (
-          <div key={section.title} className="space-y-2">
-            <h3 className="font-mono-tech text-[11px] uppercase tracking-wider text-[var(--color-text-secondary)] px-1">
-              {section.title}
-            </h3>
-
-            <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] divide-y divide-[var(--color-border)]">
+      {sections
+        .filter((s) => s.items.length > 0)
+        .map((section) => (
+          <section key={section.title} aria-label={section.title}>
+            <h2 className="mb-2 px-1 text-xs font-medium text-[var(--color-text-secondary)]">{section.title}</h2>
+            <ul className="divide-y divide-[var(--color-border)] overflow-hidden rounded-lg bg-[var(--color-surface-main)]">
               {section.items.map((item) => {
-                const IconComponent = item.icon;
+                const Icon = item.icon;
                 return (
-                  <button
-                    key={item.id}
-                    onClick={item.action}
-                    className="w-full p-4 flex items-center justify-between text-left hover:bg-[var(--color-surface-secondary)]/50 transition-colors group"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-8 h-8 rounded bg-[var(--color-surface-secondary)] flex items-center justify-center text-[var(--color-forest)] shrink-0">
-                        <IconComponent className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium text-xs text-[var(--color-text-primary)]">
-                          {item.label}
-                        </p>
-                        <p className="text-[11px] text-[var(--color-text-secondary)] truncate mt-0.5">
-                          {item.description}
-                        </p>
-                      </div>
-                    </div>
-
-                    <ChevronRight className="w-4 h-4 text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)] transition-colors shrink-0 ml-2" />
-                  </button>
+                  <li key={item.id}>
+                    <button
+                      onClick={item.action}
+                      className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--color-surface-hover)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-3 text-sm font-medium">
+                        <Icon className="h-5 w-5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        {item.badge ? <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">{item.badge}</span> : null}
+                        <CaretRight className="h-4 w-4 text-[var(--color-text-secondary)]" aria-hidden />
+                      </span>
+                    </button>
+                  </li>
                 );
               })}
-            </div>
-          </div>
+            </ul>
+          </section>
         ))}
-      </div>
     </div>
   );
 };

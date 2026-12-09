@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  LayoutDashboard,
-  Inbox,
-  MessageSquare,
-  GitPullRequest,
-  MoreHorizontal,
-} from 'lucide-react';
+import { ChatCircle, DotsThree, MagnifyingGlass, ShieldWarning, SquaresFour } from '@phosphor-icons/react';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { currentPlatform } from '../lib/platform.ts';
 
@@ -34,11 +28,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   };
 
   const navItems = [
-    { id: 'overview', label: 'Home', icon: LayoutDashboard, badge: criticalCount > 0 ? criticalCount : null, isCritical: true },
-    { id: 'priority', label: 'Inbox', icon: Inbox, badge: unreadCount > 0 ? unreadCount : null, isCritical: false },
-    { id: 'chat', label: 'Chat', icon: MessageSquare, badge: null, isCritical: false },
-    { id: 'oss', label: 'OSS', icon: GitPullRequest, badge: null, isCritical: false },
-    { id: 'more', label: 'More', icon: MoreHorizontal, badge: null, isCritical: false },
+    { id: 'overview', label: 'Overview', icon: SquaresFour, badge: criticalCount > 0 ? criticalCount : null, isCritical: true },
+    { id: 'priority', label: 'Priority', icon: ShieldWarning, badge: unreadCount > 0 ? unreadCount : null, isCritical: false },
+    { id: 'search', label: 'Search', icon: MagnifyingGlass, badge: null, isCritical: false },
+    { id: 'chat', label: 'Chat', icon: ChatCircle, badge: null, isCritical: false },
+    { id: 'more', label: 'More', icon: DotsThree, badge: null, isCritical: false },
   ];
 
   return (
@@ -65,7 +59,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 <IconComponent className={`w-5 h-5 ${isActive ? 'stroke-[2.2]' : 'stroke-[1.6]'}`} />
                 {item.badge !== null && item.badge > 0 && (
                   <span
-                    className={`absolute -top-1 -right-2 px-1 min-w-[14px] h-3.5 text-[9px] font-mono-tech font-bold rounded-full flex items-center justify-center ${
+                    className={`absolute -top-1 -right-2 px-1 min-w-[14px] h-3.5 text-xs font-mono-tech font-semibold rounded-full flex items-center justify-center ${
                       item.isCritical
                         ? 'bg-[var(--color-vermilion,#E65038)] text-white'
                         : 'bg-[var(--color-forest)] text-[var(--color-canvas)]'
@@ -75,7 +69,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                   </span>
                 )}
               </div>
-              <span className="text-[10px] tracking-tight mt-0.5 font-sans">
+              <span className="text-xs mt-0.5 font-sans">
                 {item.label}
               </span>
             </button>

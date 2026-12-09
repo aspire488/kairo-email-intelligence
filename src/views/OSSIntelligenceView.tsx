@@ -1,24 +1,20 @@
 import React, { useState } from 'react';
-import {
-  GitPullRequest,
-  GitMerge,
-  AlertCircle,
-  ExternalLink,
-  ChevronRight,
-  CheckCircle2,
-  Clock,
-  Terminal,
-} from 'lucide-react';
+import { ArrowSquareOut, CaretRight, CheckCircle, Clock, GitMerge, GitPullRequest, Terminal, WarningCircle } from '@phosphor-icons/react';
 import { EmailMessage, OSSContributionItem } from '../types/index.ts';
+import { EmptyState } from '../components/EmptyState.tsx';
 
 interface OSSIntelligenceViewProps {
   ossItems: OSSContributionItem[];
   onSelectEmail: (email: EmailMessage) => void;
+  onSync?: () => void;
+  isSyncing?: boolean;
 }
 
 export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
   ossItems,
   onSelectEmail,
+  onSync,
+  isSyncing,
 }) => {
   const [filter, setFilter] = useState<string>('ALL');
 
@@ -42,10 +38,10 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
       <header className="border-b border-[var(--color-border)] pb-6 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
           <div>
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
               Contribution Activity Ledger
             </span>
-            <h1 className="font-editorial text-4xl text-[var(--color-text-primary)] font-normal mt-0.5">
+            <h1 className="font-editorial text-2xl sm:text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
               Open Source Intelligence
             </h1>
             <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1.5 max-w-2xl">
@@ -61,7 +57,7 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
         </div>
 
         {/* Segmented Filter Control */}
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] mt-6">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] mt-6 rounded-lg">
           {[
             { id: 'ALL', label: `All Events (${ossItems.length})` },
             { id: 'CHANGES_REQUESTED', label: 'Changes Requested' },
@@ -75,7 +71,7 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
               onClick={() => setFilter(tab.id)}
               className={`px-3 py-1 text-xs transition-colors ${
                 filter === tab.id
-                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium shadow-xs'
+                  ? 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] font-medium '
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
@@ -87,14 +83,13 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
 
       {/* Ledger Content */}
       {filteredItems.length === 0 ? (
-        <div className="p-12 text-center bg-[var(--color-surface-main)] border border-[var(--color-border)]">
-          <p className="font-editorial text-2xl text-[var(--color-text-primary)]">
-            No entries record for this criterion.
-          </p>
-          <p className="text-xs text-[var(--color-text-secondary)] mt-1.5">
-            Your open-source contribution stream is clear of matching events.
-          </p>
-        </div>
+        <EmptyState
+          title="No open-source activity yet"
+          body="GitHub notifications will appear here after your next sync."
+          actionLabel="Sync now"
+          onAction={onSync}
+          busy={isSyncing}
+        />
       ) : (
         <div className="space-y-4">
           {filteredItems.map((item) => {
@@ -123,7 +118,7 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
             return (
               <div
                 key={item.id}
-                className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-5 hover:border-[var(--color-forest)]/60 transition-colors space-y-3"
+                className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-5 hover:border-[var(--color-forest)]/60 transition-colors space-y-3 rounded-lg"
               >
                 {/* Event Ledger Row Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--color-border)]/60 pb-3">
@@ -132,7 +127,7 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
                       {item.repository}
                     </span>
                     <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
-                      #{item.prNumber}
+                      {item.prNumber ? `#${item.prNumber}` : "workflow"}
                     </span>
                     <span className="text-[var(--color-border)]">·</span>
                     <span className={`font-mono-tech text-xs ${statusColor}`}>
@@ -142,7 +137,7 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
 
                   <div className="flex items-center gap-2 text-xs font-mono-tech text-[var(--color-text-secondary)]">
                     <span>
-                      {new Date(item.latestUpdate).toLocaleDateString(undefined, {
+                      {new Date(item.timestamp).toLocaleDateString(undefined, {
                         month: 'short',
                         day: 'numeric',
                         hour: '2-digit',
@@ -161,7 +156,7 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
                   </h3>
                   {item.nextRequiredAction && (
                     <p className="text-xs text-[var(--color-oxide)] mt-1.5 font-medium flex items-center gap-1.5">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <WarningCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>{item.nextRequiredAction}</span>
                     </p>
                   )}
@@ -170,7 +165,7 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
                 {/* Underlying Email Thread Records */}
                 <div className="pt-2 border-t border-[var(--color-border)]/40 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-2 text-[var(--color-text-secondary)] truncate max-w-md">
-                    <span className="font-mono-tech text-[11px] text-[var(--color-text-tertiary)]">
+                    <span className="font-mono-tech text-xs text-[var(--color-text-tertiary)]">
                       Latest subject:
                     </span>
                     <span className="truncate">
@@ -181,10 +176,10 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
                   {item.relatedEmails[0] && (
                     <button
                       onClick={() => onSelectEmail(item.relatedEmails[0])}
-                      className="px-2.5 py-1 text-xs border border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-colors flex items-center gap-1"
+                      className="px-2.5 py-1 text-xs border border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] transition-colors flex items-center gap-1 rounded-md"
                     >
                       <span>Inspect Thread</span>
-                      <ChevronRight className="w-3 h-3" />
+                      <CaretRight className="w-3 h-3" />
                     </button>
                   )}
                 </div>

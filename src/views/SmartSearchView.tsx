@@ -1,22 +1,14 @@
 import React, { useState, useMemo } from 'react';
-import {
-  Search,
-  ChevronRight,
-  Filter,
-  Calendar,
-  User,
-  GitPullRequest,
-  CheckCircle2,
-  Clock,
-  Sparkles,
-  ExternalLink,
-} from 'lucide-react';
+import { ArrowSquareOut, CalendarBlank, CaretRight, CheckCircle, Clock, Funnel, GitPullRequest, MagnifyingGlass, Sparkle, User } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
+import { apiJson } from '../lib/api.ts';
+import { validateGmailQuery } from '../lib/gmailQuery.ts';
 
 interface SmartSearchViewProps {
   emails: EmailMessage[];
   onSelectEmail: (email: EmailMessage) => void;
-  onExecuteGmailQuery?: (gmailQuery: string) => Promise<void>;
+  /** Runs a validated Gmail query and returns the matches. Must not touch the main inbox state. */
+  onExecuteGmailQuery?: (gmailQuery: string) => Promise<EmailMessage[]>;
 }
 
 const SAMPLE_QUERIES = [
@@ -43,6 +35,7 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
     explanation: string;
   } | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [rawResults, setRawResults] = useState<EmailMessage[]>(emails);
 
   const handleSearch = async (targetQuery?: string) => {
@@ -51,17 +44,21 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
 
     setIsSearching(true);
     setHasSearched(true);
+    setSearchError(null);
 
     try {
-      const res = await fetch('/api/ai/smart-search', {
+      const data = await apiJson<{
+        gmailQuery: string;
+        explanation: string;
+        categoryFilter?: string;
+        priorityFilter?: number;
+      }>('/api/ai/smart-search', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: q }),
       });
-
-      if (!res.ok) throw new Error('Query parse error');
-      const data = await res.json();
-      setSearchMetadata(data);
+      // The query comes from a model: only run it once it passes the read-only operator check.
+      const checked = validateGmailQuery(data.gmailQuery);
+      setSearchMetadata({ ...data, gmailQuery: checked.ok ? checked.query : data.gmailQuery });
 
       const matched = emails.filter((email) => {
         const fullText = `${email.subject} ${email.snippet} ${email.from} ${email.bodyText}`.toLowerCase();
@@ -96,10 +93,17 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
 
       setRawResults(matched);
 
-      if (onExecuteGmailQuery && data.gmailQuery) {
-        onExecuteGmailQuery(data.gmailQuery);
+      if (!checked.ok) {
+        setSearchError(`The interpreted Gmail query was not run (${checked.reason}). Showing matches from loaded mail only.`);
+      } else if (onExecuteGmailQuery) {
+        try {
+          setRawResults(await onExecuteGmailQuery(checked.query));
+        } catch (err) {
+          setSearchError(`Gmail search failed: ${err instanceof Error ? err.message : 'unknown error'}. Showing matches from loaded mail only.`);
+        }
       }
-    } catch {
+    } catch (err) {
+      setSearchError(`AI query translation unavailable: ${err instanceof Error ? err.message : 'unknown error'}. Showing a plain text match across loaded mail.`);
       const fallback = emails.filter((e) =>
         e.subject.toLowerCase().includes(q.toLowerCase()) ||
         e.snippet.toLowerCase().includes(q.toLowerCase()) ||
@@ -151,19 +155,19 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
     <div className="space-y-8 max-w-6xl mx-auto pb-16">
       {/* Editorial Header */}
       <header className="border-b border-[var(--color-border)] pb-6 pt-2">
-        <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
-          Unified Catalog Search
+        <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
+          Unified catalog search
         </span>
-        <h1 className="font-editorial text-4xl text-[var(--color-text-primary)] font-normal mt-0.5">
-          Archive Search
+        <h1 className="font-editorial text-2xl sm:text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
+          Search your mail
         </h1>
         <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1 max-w-2xl">
           Search with natural phrasing, technical query parameters, or granular sender and timeframe filters.
         </p>
       </header>
 
-      {/* Main Search Panel */}
-      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-5">
+      {/* Main search panel */}
+      <div className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-5 rounded-lg">
         <div className="relative">
           <input
             type="text"
@@ -171,16 +175,16 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
             placeholder="Search communications (e.g., 'failing CI on vite', 'internship invitations')..."
-            className="w-full px-4 py-3 pl-11 text-sm bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-forest)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]"
+            className="w-full px-4 py-3 pl-11 text-sm bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-forest)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] rounded-md"
           />
-          <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]" />
+          <MagnifyingGlass className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)]" />
 
           <button
             onClick={() => handleSearch()}
             disabled={isSearching}
             className="absolute right-2 top-1/2 -translate-y-1/2 px-4 py-1.5 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
           >
-            {isSearching ? 'Translating...' : 'Search Archive'}
+            {isSearching ? 'Searching' : 'Search'}
           </button>
         </div>
 
@@ -188,7 +192,7 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
           {/* Sender Filter Input */}
           <div>
-            <label className="block font-mono-tech text-[10px] uppercase tracking-wider text-[var(--color-text-secondary)] mb-1">
+            <label className="block font-mono-tech text-xs text-[var(--color-text-secondary)] mb-1">
               Sender Filter
             </label>
             <input
@@ -196,19 +200,19 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
               value={senderFilter}
               onChange={(e) => setSenderFilter(e.target.value)}
               placeholder="e.g. github, aws, stripe..."
-              className="w-full px-2.5 py-1.5 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)]"
+              className="w-full px-2.5 py-1.5 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] rounded-lg"
             />
           </div>
 
           {/* Timeframe Filter */}
           <div>
-            <label className="block font-mono-tech text-[10px] uppercase tracking-wider text-[var(--color-text-secondary)] mb-1">
+            <label className="block font-mono-tech text-xs text-[var(--color-text-secondary)] mb-1">
               Timeframe
             </label>
             <select
               value={dateRangeFilter}
               onChange={(e) => setDateRangeFilter(e.target.value as any)}
-              className="w-full px-2.5 py-1.5 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)]"
+              className="w-full px-2.5 py-1.5 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] rounded-lg"
             >
               <option value="all">All Available Records</option>
               <option value="24h">Past 24 Hours</option>
@@ -219,13 +223,13 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
 
           {/* Category Scope */}
           <div>
-            <label className="block font-mono-tech text-[10px] uppercase tracking-wider text-[var(--color-text-secondary)] mb-1">
+            <label className="block font-mono-tech text-xs text-[var(--color-text-secondary)] mb-1">
               Category Scope
             </label>
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value as any)}
-              className="w-full px-2.5 py-1.5 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)]"
+              className="w-full px-2.5 py-1.5 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] rounded-lg"
             >
               <option value="ALL">All Categories</option>
               <option value="CRITICAL">Critical Alerts</option>
@@ -238,7 +242,7 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
 
         {/* Suggested Queries */}
         <div className="pt-2 flex flex-wrap items-center gap-1.5">
-          <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--color-text-secondary)] mr-1">
+          <span className="font-mono-tech text-xs text-[var(--color-text-secondary)] mr-1">
             Example Queries:
           </span>
           {SAMPLE_QUERIES.map((q, idx) => (
@@ -248,7 +252,7 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
                 setQuery(q);
                 handleSearch(q);
               }}
-              className="px-2 py-0.5 text-[11px] bg-[var(--color-surface-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-forest)] border border-[var(--color-border)] transition-colors"
+              className="px-2 py-0.5 text-xs bg-[var(--color-surface-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-forest)] border border-[var(--color-border)] transition-colors rounded-md"
             >
               {q}
             </button>
@@ -258,21 +262,27 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
 
       {/* Gmail Query Translation Card */}
       {searchMetadata && (
-        <div className="p-4 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-xs space-y-1 font-mono-tech">
+        <div className="p-4 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-xs space-y-1 font-mono-tech rounded-lg">
           <div className="flex items-center justify-between text-[var(--color-text-secondary)]">
-            <span>Query Translation Result</span>
-            <span>Gmail Search Syntax</span>
+            <span>Interpreted Gmail query</span>
+            <span>{searchError ? 'Not run against Gmail' : 'Run against Gmail'}</span>
           </div>
           <p className="text-[var(--color-forest)] font-medium">
             {searchMetadata.gmailQuery}
           </p>
-          <p className="font-sans text-[var(--color-text-secondary)] text-[11px]">
+          <p className="font-sans text-[var(--color-text-secondary)] text-xs">
             {searchMetadata.explanation}
           </p>
         </div>
       )}
 
-      {/* Search Results Ledger */}
+      {searchError && (
+        <p role="alert" className="p-3 border border-[var(--color-oxide)] text-xs font-mono-tech text-[var(--color-oxide)] rounded-lg">
+          {searchError}
+        </p>
+      )}
+
+      {/* Search results */}
       <div className="space-y-3">
         <div className="flex items-baseline justify-between border-b border-[var(--color-border)] pb-2 text-xs">
           <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal">
@@ -284,16 +294,18 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
         </div>
 
         {finalResults.length === 0 ? (
-          <div className="p-12 text-center bg-[var(--color-surface-main)] border border-[var(--color-border)]">
-            <p className="font-editorial text-xl italic text-[var(--color-text-primary)]">
-              No matching records found.
+          <div className="p-12 text-center bg-[var(--color-surface-main)] border border-[var(--color-border)] rounded-lg">
+            <p className="text-lg font-semibold tracking-tight text-[var(--color-text-primary)]">
+              {emails.length === 0 ? 'No mail to search yet' : 'No matching mail'}
             </p>
-            <p className="text-xs text-[var(--color-text-secondary)] mt-1">
-              Try adjusting query phrasing or resetting filters.
+            <p className="text-sm text-[var(--color-text-secondary)] mt-1">
+              {emails.length === 0
+                ? 'Sync your mail first, then search it here.'
+                : 'Try different words or reset the filters.'}
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] bg-[var(--color-surface-main)]">
+          <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] bg-[var(--color-surface-main)] rounded-lg">
             {finalResults.map((email) => (
               <div
                 key={email.id}
@@ -303,13 +315,13 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`font-mono-tech text-[10px] ${
+                      className={`font-mono-tech text-xs ${
                         email.classification?.priority === 0
                           ? 'text-[var(--color-oxide)] font-semibold'
                           : 'text-[var(--color-forest)]'
                       }`}
                     >
-                      P{email.classification?.priority ?? 1} · {email.classification?.category || 'DIRECT'}
+                      {email.classification ? `P${email.classification.priority} · ${email.classification.category}` : 'Unsorted'}
                     </span>
                     <span className="text-[var(--color-border)]">·</span>
                     <span className="font-medium text-[var(--color-text-primary)] truncate">
@@ -321,12 +333,12 @@ export const SmartSearchView: React.FC<SmartSearchViewProps> = ({
                     {email.subject}
                   </h3>
 
-                  <p className="text-[11px] text-[var(--color-text-secondary)] line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2 leading-relaxed">
                     {email.snippet}
                   </p>
                 </div>
 
-                <span className="font-mono-tech text-[11px] text-[var(--color-text-secondary)] shrink-0">
+                <span className="font-mono-tech text-xs text-[var(--color-text-secondary)] shrink-0">
                   {new Date(email.date).toLocaleDateString(undefined, {
                     month: 'short',
                     day: 'numeric',

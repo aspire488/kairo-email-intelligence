@@ -95,6 +95,22 @@ function extractBodyFromPayload(payload: any): { text: string; html: string } {
 /**
  * Parses raw Gmail message resource into clean EmailMessage domain object.
  */
+const NAMED_ENTITIES: Record<string, string> = { quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', amp: '&' };
+
+/**
+ * Gmail returns `snippet` HTML-escaped (e.g. "didn&#39;t"). Decoded here without the
+ * DOM so the same parser runs in Node (agent skill). React escapes the result again on render.
+ */
+export function decodeHtmlEntities(value: string): string {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, ent: string) => {
+    if (ent[0] === '#') {
+      const code = ent[1] === 'x' || ent[1] === 'X' ? parseInt(ent.slice(2), 16) : parseInt(ent.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    }
+    return NAMED_ENTITIES[ent.toLowerCase()] ?? whole;
+  });
+}
+
 export function parseGmailMessage(raw: any): EmailMessage {
   const headers = raw.payload?.headers || [];
   const getHeader = (name: string): string => {
@@ -113,12 +129,20 @@ export function parseGmailMessage(raw: any): EmailMessage {
 
   const { text, html } = extractBodyFromPayload(raw.payload);
   const labelIds = raw.labelIds || [];
+  const snippet = decodeHtmlEntities(raw.snippet || '');
+  // Bulk-mail markers the classifier relies on (newsletters, mailing lists, automated mail).
+  const signalHeaders: Record<string, string> = {};
+  // Message-ID / References let replies thread in the recipient's mail app too.
+  for (const name of ['List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted', 'Message-ID', 'References']) {
+    const value = getHeader(name);
+    if (value) signalHeaders[name.toLowerCase()] = value;
+  }
 
   return {
     id: raw.id,
     threadId: raw.threadId,
     labelIds,
-    snippet: raw.snippet || '',
+    snippet,
     internalDate: raw.internalDate || Date.now().toString(),
     subject: getHeader('Subject') || '(No Subject)',
     from: fromRaw,
@@ -126,11 +150,12 @@ export function parseGmailMessage(raw: any): EmailMessage {
     fromAddress: fromAddress,
     to: getHeader('To'),
     date: getHeader('Date') || new Date(parseInt(raw.internalDate || Date.now().toString(), 10)).toLocaleString(),
-    bodyText: text || raw.snippet || '',
+    bodyText: text || snippet,
     bodyHtml: html || undefined,
     isUnread: labelIds.includes('UNREAD'),
     isStarred: labelIds.includes('STARRED'),
     hasAttachments: Boolean(raw.payload?.parts?.some((p: any) => p.filename && p.filename.length > 0)),
+    headers: signalHeaders,
   };
 }
 
@@ -239,30 +264,37 @@ export async function createGmailLabel(accessToken: string, name: string): Promi
   return await res.json();
 }
 
+export interface EnsureLabelsResult {
+  labels: Record<string, string>;
+  /** Standard labels that could not be created; empty means full success. */
+  failures: { name: string; error: string }[];
+}
+
 /**
  * Ensures all KAIRO standard labels exist in user's Gmail account.
- * Reuses existing labels without creating duplicates.
+ * Reuses existing labels without creating duplicates. Per-label failures are
+ * returned (not swallowed) so callers can report partial success honestly.
  */
-export async function ensureKairoLabels(accessToken: string): Promise<Record<string, string>> {
+export async function ensureKairoLabels(accessToken: string): Promise<EnsureLabelsResult> {
   const existingLabels = await listGmailLabels(accessToken);
-  const labelMap: Record<string, string> = {};
+  const labels: Record<string, string> = {};
+  const failures: EnsureLabelsResult['failures'] = [];
 
   for (const label of existingLabels) {
-    labelMap[label.name] = label.id;
+    labels[label.name] = label.id;
   }
 
-  for (const labelName of KAIRO_STANDARD_LABELS) {
-    if (!labelMap[labelName]) {
-      try {
-        const created = await createGmailLabel(accessToken, labelName);
-        labelMap[labelName] = created.id;
-      } catch (err) {
-        console.warn(`Could not create label ${labelName}:`, err);
-      }
+  for (const name of KAIRO_STANDARD_LABELS) {
+    if (labels[name]) continue;
+    try {
+      const created = await createGmailLabel(accessToken, name);
+      labels[name] = created.id;
+    } catch (err) {
+      failures.push({ name, error: err instanceof Error ? err.message : String(err) });
     }
   }
 
-  return labelMap;
+  return { labels, failures };
 }
 
 /**
@@ -299,10 +331,30 @@ export async function archiveGmailMessage(accessToken: string, messageId: string
   await modifyGmailMessageLabels(accessToken, messageId, [], ['INBOX']);
 }
 
+const ADDRESS_PATTERN = /^[^\s<>@,;"]+@[^\s<>@,;"]+\.[^\s<>@,;"]+$/;
+
+function assertSafeHeader(name: string, value: string): string {
+  if (/[\r\n\u0000]/.test(value)) {
+    throw new Error(`Invalid ${name}: line breaks are not allowed in email headers.`);
+  }
+  return value;
+}
+
+/** Accepts `addr@host` or `Name <addr@host>`; anything else (lists, injected headers) is rejected. */
+function assertValidRecipient(to: string): string {
+  assertSafeHeader('recipient', to);
+  const bare = to.match(/<([^<>]+)>\s*$/)?.[1] ?? to.trim();
+  if (!ADDRESS_PATTERN.test(bare)) throw new Error('Invalid recipient address.');
+  return to.trim();
+}
+
+const toBase64 = (text: string) => btoa(unescape(encodeURIComponent(text)));
+
 /**
  * Encodes an RFC 2822 email string into base64url format for Gmail API.
+ * Header values are validated: CR/LF would let a caller inject extra headers or recipients.
  */
-function createRawEmail(params: {
+export function createRawEmail(params: {
   to: string;
   subject: string;
   body: string;
@@ -310,13 +362,22 @@ function createRawEmail(params: {
   inReplyTo?: string;
   references?: string;
 }): string {
-  const utf8Subject = `=?utf-8?B?${btoa(unescape(encodeURIComponent(params.subject)))}?=`;
+  const to = assertValidRecipient(params.to);
+  assertSafeHeader('subject', params.subject);
+  if (params.inReplyTo) assertSafeHeader('In-Reply-To', params.inReplyTo);
+  if (params.references) assertSafeHeader('References', params.references);
+
+  // RFC 2047 encoded-word keeps non-ASCII subjects intact; ASCII passes through untouched.
+  // ponytail: long non-ASCII subjects are not split into 75-char encoded words; Gmail accepts them.
+  const subject = /^[ -~]*$/.test(params.subject)
+    ? params.subject
+    : `=?utf-8?B?${toBase64(params.subject)}?=`;
   const messageParts = [
-    `To: ${params.to}`,
-    `Subject: ${utf8Subject}`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: 7bit',
+    'Content-Transfer-Encoding: base64',
   ];
 
   if (params.inReplyTo) {
@@ -326,10 +387,10 @@ function createRawEmail(params: {
     messageParts.push(`References: ${params.references}`);
   }
 
-  messageParts.push('', params.body);
+  const encodedBody = (toBase64(params.body.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g) ?? []).join('\r\n');
+  messageParts.push('', encodedBody);
 
-  const raw = messageParts.join('\r\n');
-  return btoa(unescape(encodeURIComponent(raw)))
+  return toBase64(messageParts.join('\r\n'))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
@@ -345,6 +406,8 @@ export async function createGmailDraft(
     subject: string;
     body: string;
     threadId?: string;
+    inReplyTo?: string;
+    references?: string;
   }
 ): Promise<{ id: string; message: { id: string; threadId: string } }> {
   const raw = createRawEmail(params);
@@ -384,6 +447,8 @@ export async function sendGmailMessage(
     subject: string;
     body: string;
     threadId?: string;
+    inReplyTo?: string;
+    references?: string;
   }
 ): Promise<{ id: string; threadId: string }> {
   const raw = createRawEmail(params);

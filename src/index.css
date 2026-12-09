@@ -1,82 +1,162 @@
 @import "tailwindcss";
 
+/* Dark theme is toggled by a .dark class on <html> (see App.tsx). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --shadow-md: 0 2px 8px -2px var(--shadow-tint);
+  --shadow-lg: 0 8px 20px -6px var(--shadow-tint);
+  --shadow-xl: 0 16px 32px -8px var(--shadow-tint);
+  --shadow-2xl: 0 24px 48px -12px var(--shadow-tint);
+}
+
 @layer base {
   :root {
-    /* THE ARCHIVE - Light Theme (PRIMARY) */
-    --color-canvas: #F3EFE6;
-    --color-surface-main: #FBF9F4;
-    --color-surface-secondary: #E9E4D9;
-    --color-surface-elevated: #FFFFFF;
-    --color-surface-hover: #ECE7DC;
-    --color-text-primary: #20251F;
-    --color-text-secondary: #6F746B;
-    --color-text-tertiary: #9A9E96;
-    --color-border: #D9D2C5;
-    --color-border-hover: #C5BCAD;
-    --color-forest: #263B31;
-    --color-oxide: #B4513D;
-    --color-brass: #C39A58;
-    --color-success: #52765C;
-    --color-warning: #A87936;
-    --color-error: #B7473E;
+    color-scheme: light;
+    /* Warm paper */
+    --color-canvas: #F5F0E8;
+    --color-surface-main: #FAF7F1;
+    --color-surface-secondary: #EDE7DB;
+    --color-surface-elevated: #FDFBF7;
+    --color-surface-hover: #E8E1D3;
+    --color-text-primary: #20222B;
+    --color-text-secondary: #5A574F;
+    --color-text-tertiary: #6B675E;
+    --color-border: #DDD5C6;
+    --color-border-hover: #C6BCA8;
+    /* Single accent: vermilion. Legacy names remapped (forest = ink, oxide = vermilion, brass = warning). */
+    --color-vermilion: #E65038;
+    --color-on-vermilion: #20222B;
+    --color-forest: #20222B;
+    --color-oxide: #C23D27;
+    --color-brass: #8F6417;
+    /* Status colors: meaning only */
+    --color-success: #3E7352;
+    --color-warning: #8F6417;
+    --color-error: #B0372B;
+    --shadow-tint: rgb(60 48 30 / 0.16);
+    --ease-kairo: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   :root.dark, html.dark {
-    /* THE ARCHIVE - Dark Theme */
-    --color-canvas: #20231F;
-    --color-surface-main: #292D27;
-    --color-surface-secondary: #31362F;
-    --color-surface-elevated: #373D35;
-    --color-surface-hover: #363B32;
-    --color-text-primary: #F3EFE6;
-    --color-text-secondary: #B5B6A9;
-    --color-text-tertiary: #84877B;
-    --color-border: #3A4038;
-    --color-border-hover: #4B5348;
-    --color-forest: #91B09A;
-    --color-oxide: #D9826F;
-    --color-brass: #D0AD70;
-    --color-success: #76A382;
-    --color-warning: #D0AD70;
-    --color-error: #E06C62;
+    color-scheme: dark;
+    --color-canvas: #181818;
+    --color-surface-main: #1F1F1F;
+    --color-surface-secondary: #272727;
+    --color-surface-elevated: #272727;
+    --color-surface-hover: #313131;
+    --color-text-primary: #F5F0E8;
+    --color-text-secondary: #ABA699;
+    --color-text-tertiary: #928D81;
+    --color-border: #313131;
+    --color-border-hover: #454545;
+    --color-vermilion: #EA6450;
+    --color-on-vermilion: #181818;
+    --color-forest: #F5F0E8;
+    --color-oxide: #EA6450;
+    --color-brass: #D6A24E;
+    --color-success: #7DB08D;
+    --color-warning: #D6A24E;
+    --color-error: #EE7B6C;
+    --shadow-tint: rgb(0 0 0 / 0.55);
   }
+
+  html { scroll-behavior: smooth; }
 
   body {
     background-color: var(--color-canvas);
     color: var(--color-text-primary);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    letter-spacing: -0.01em;
+    font-family: var(--font-sans);
+    letter-spacing: -0.005em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-wrap: pretty;
   }
 
-  /* Editorial typography classes */
-  .font-editorial {
-    font-family: 'Newsreader', 'Instrument Serif', Georgia, serif;
-  }
+  h1, h2, h3, h4 { text-wrap: balance; }
 
-  .font-display {
-    font-family: 'Instrument Serif', 'Newsreader', Georgia, serif;
+  /* Legacy class names, remapped to Geist. */
+  .font-editorial, .font-display {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
   }
-
   .font-mono-tech {
-    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
-    font-feature-settings: "tnum" 1;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
   }
+
+  ::selection { background: color-mix(in srgb, var(--color-vermilion) 30%, transparent); }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-vermilion);
+    outline-offset: 2px;
+  }
+  :where(input, textarea, select):focus-visible { outline-offset: 0; }
+
+  button, a, input, select, textarea {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: 300ms;
+    transition-timing-function: var(--ease-kairo);
+  }
+  button:not(:disabled):active { transform: scale(0.98); }
+  button:disabled { cursor: not-allowed; }
 }
 
-/* Subtle, restrained archival scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Dialog + skeleton + reveal motion */
+@keyframes kairo-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes kairo-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+@keyframes kairo-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+.kairo-overlay { animation: kairo-fade 300ms var(--ease-kairo); }
+.kairo-dialog { animation: kairo-rise 500ms var(--ease-kairo); }
+.kairo-skeleton {
+  background: var(--color-surface-secondary);
+  border-radius: 0.375rem;
+  animation: kairo-pulse 1.6s var(--ease-kairo) infinite;
 }
-::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: 2px;
+
+.kairo-hero-heading {
+  background: linear-gradient(90deg, #000000, #666666);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-text-secondary);
+:root.dark .kairo-hero-heading, html.dark .kairo-hero-heading {
+  background: linear-gradient(90deg, #FFFFFF, #9B9B9B);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
+
+.skip-link {
+  position: fixed; left: 12px; top: -64px; z-index: 100;
+  padding: 8px 12px; border-radius: 6px; font-size: 14px; font-weight: 600;
+  background: var(--color-text-primary); color: var(--color-canvas);
+  transition: top 300ms var(--ease-kairo);
+}
+.skip-link:focus { top: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .kairo-dialog { animation: kairo-fade 300ms linear; }
+  button:not(:disabled):active { transform: none; }
+}
+
+/* Restrained scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-border-hover); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-text-tertiary); }

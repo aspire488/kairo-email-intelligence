@@ -1,19 +1,8 @@
 import React, { useState } from 'react';
-import {
-  Sliders,
-  Shield,
-  Layers,
-  RefreshCw,
-  CheckCircle2,
-  Trash2,
-  Plus,
-  Lock,
-  Sun,
-  Moon,
-  Info,
-} from 'lucide-react';
+import { ArrowsClockwise, CheckCircle, Info, Lock, Moon, Plus, Shield, SlidersHorizontal, Stack, Sun, Trash } from '@phosphor-icons/react';
 import { UserPreferences, ThemeMode } from '../types/index.ts';
 import { KAIRO_STANDARD_LABELS } from '../lib/gmail.ts';
+import { AiKeySettings } from '../components/AiKeySettings.tsx';
 
 interface SettingsViewProps {
   preferences: UserPreferences;
@@ -22,10 +11,9 @@ interface SettingsViewProps {
   isProvisioningLabels: boolean;
   userEmail: string | null;
   onSignOut: () => void;
-  isDemoMode: boolean;
-  onToggleDemoMode: () => void;
   theme: ThemeMode;
   onToggleTheme: (theme: ThemeMode) => void;
+  onOpenUsabilityTesting?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -35,10 +23,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isProvisioningLabels,
   userEmail,
   onSignOut,
-  isDemoMode,
-  onToggleDemoMode,
   theme,
   onToggleTheme,
+  onOpenUsabilityTesting,
 }) => {
   const [newPrioritizeSender, setNewPrioritizeSender] = useState('');
   const [newNeverArchiveSender, setNewNeverArchiveSender] = useState('');
@@ -82,33 +69,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Editorial Header */}
       <header className="border-b border-[var(--color-border)] pb-6 pt-2 flex items-baseline justify-between">
         <div>
-          <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+          <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
             Configuration & Safeguards
           </span>
-          <h1 className="font-editorial text-4xl text-[var(--color-text-primary)] font-normal mt-0.5">
-            Settings & Automation
+          <h1 className="font-editorial text-2xl sm:text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
+            Settings
           </h1>
           <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1">
-            Govern automation safety boundaries, dry-run simulations, appearance, and learned sender rules.
+            Appearance, dry-run safety, sender rules and Gmail labels.
           </p>
         </div>
 
         {saveToast && (
           <span className="text-xs text-[var(--color-forest)] font-mono-tech flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            <CheckCircle className="w-3.5 h-3.5" />
             Saved
           </span>
         )}
       </header>
 
       {/* Theme Appearance */}
-      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4">
-        <h2 className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
-          Appearance & Aesthetic Direction
+      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4 rounded-lg">
+        <h2 className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
+          Appearance
         </h2>
         <div className="flex items-center gap-3">
           <button
             onClick={() => onToggleTheme('light')}
+            aria-pressed={theme === 'light'}
             className={`px-4 py-2 text-xs font-medium border flex items-center gap-2 transition-colors ${
               theme === 'light'
                 ? 'bg-[var(--color-forest)] text-[var(--color-canvas)] border-[var(--color-forest)] font-semibold'
@@ -116,10 +104,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }`}
           >
             <Sun className="w-3.5 h-3.5" />
-            <span>Light Theme (The Archive — Primary)</span>
+            <span>Light</span>
           </button>
           <button
             onClick={() => onToggleTheme('dark')}
+            aria-pressed={theme === 'dark'}
             className={`px-4 py-2 text-xs font-medium border flex items-center gap-2 transition-colors ${
               theme === 'dark'
                 ? 'bg-[var(--color-forest)] text-[var(--color-canvas)] border-[var(--color-forest)] font-semibold'
@@ -127,13 +116,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }`}
           >
             <Moon className="w-3.5 h-3.5" />
-            <span>Dark Theme (The Archive — Ink)</span>
+            <span>Dark</span>
           </button>
         </div>
       </section>
 
+      <AiKeySettings signedIn={Boolean(userEmail)} />
+
       {/* DRY-RUN SAFETY SAFEGUARDS (Task 8 Focus) */}
-      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4">
+      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4 rounded-lg">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal">
@@ -155,45 +146,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </label>
         </div>
 
-        <div className="p-3.5 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-xs flex items-start gap-2.5">
+        <div className="p-3.5 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-xs flex items-start gap-2.5 rounded-lg">
           <Info className="w-4 h-4 text-[var(--color-brass)] shrink-0 mt-0.5" />
           <div className="space-y-1 text-[var(--color-text-secondary)] leading-relaxed">
             <span className="font-medium text-[var(--color-text-primary)]">
               Operational Safeguard Policy:
             </span>
             <p>
-              KAIRO never permanently trashes or deletes emails. Archiving simply removes the <span className="font-mono-tech text-[11px] text-[var(--color-text-primary)]">INBOX</span> label so communications remain safe, searchable, and intact in your Gmail account.
+              KAIRO never permanently trashes or deletes emails. Archiving simply removes the <span className="font-mono-tech text-xs text-[var(--color-text-primary)]">INBOX</span> label so communications remain safe, searchable, and intact in your Gmail account.
             </p>
           </div>
         </div>
       </section>
 
       {/* Gmail Connection & Testing Mode */}
-      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4">
+      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4 rounded-lg">
         <div className="flex items-baseline justify-between border-b border-[var(--color-border)] pb-3">
           <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal">
-            Account Environment
+            Account
           </h2>
-          <button
-            onClick={onToggleDemoMode}
-            className="px-3 py-1 font-mono-tech text-xs bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-forest)] transition-colors"
-          >
-            {isDemoMode ? 'Switch to Live Gmail' : 'Switch to Archive Sandbox'}
-          </button>
+          {!userEmail && (
+            <span className="font-mono-tech text-xs text-[var(--color-oxide)]">
+              Not connected
+            </span>
+          )}
         </div>
 
         <div className="text-xs space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[var(--color-text-secondary)]">Current Session Mode:</span>
+            <span className="text-[var(--color-text-secondary)]">Session:</span>
             <span className="font-mono-tech font-medium text-[var(--color-text-primary)]">
-              {isDemoMode ? 'Archive Sandbox (Demo Data)' : userEmail ? `Live Gmail (${userEmail})` : 'Disconnected'}
+              {userEmail ? `Live Gmail (${userEmail})` : 'Not connected'}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="text-[var(--color-text-secondary)]">OAuth Permissions:</span>
-            <span className="font-mono-tech text-[11px] text-[var(--color-text-secondary)]">
-              gmail.modify, gmail.labels
+            <span className="text-[var(--color-text-secondary)]">Google permission:</span>
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
+              gmail.modify
             </span>
           </div>
         </div>
@@ -202,16 +192,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-3 border-t border-[var(--color-border)] flex justify-end">
             <button
               onClick={onSignOut}
-              className="px-3 py-1.5 text-xs text-[var(--color-oxide)] border border-[var(--color-border)] hover:border-[var(--color-oxide)] transition-colors"
+              className="px-3 py-1.5 text-xs text-[var(--color-oxide)] border border-[var(--color-border)] hover:border-[var(--color-oxide)] transition-colors rounded-md"
             >
-              Disconnect Session
+              Disconnect account
             </button>
           </div>
         )}
       </section>
 
       {/* Learned Sender Rules */}
-      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-6">
+      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-6 rounded-lg">
         <div>
           <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal">
             Learned Sender Preferences
@@ -223,7 +213,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Always Prioritize */}
         <div className="space-y-3">
-          <label className="block font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+          <label className="block font-mono-tech text-xs text-[var(--color-text-secondary)]">
             Always Prioritize Senders (Promoted to Priority 1)
           </label>
           <div className="flex gap-2">
@@ -232,11 +222,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               value={newPrioritizeSender}
               onChange={(e) => setNewPrioritizeSender(e.target.value)}
               placeholder="e.g. advisor@university.edu"
-              className="flex-1 px-3 py-1.5 text-xs bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)]"
+              className="flex-1 px-3 py-1.5 text-xs bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] rounded-md"
             />
             <button
               onClick={addPrioritizeSender}
-              className="px-3 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90"
+              className="px-3 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 rounded-md"
             >
               Add Rule
             </button>
@@ -246,7 +236,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {preferences.alwaysPrioritizeSenders.map((sender) => (
               <span
                 key={sender}
-                className="px-2.5 py-1 text-xs font-mono-tech bg-[var(--color-surface-secondary)] border border-[var(--color-border)] flex items-center gap-1.5"
+                className="px-2.5 py-1 text-xs font-mono-tech bg-[var(--color-surface-secondary)] border border-[var(--color-border)] flex items-center gap-1.5 rounded-md"
               >
                 <span>{sender}</span>
                 <button
@@ -262,7 +252,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Never Archive */}
         <div className="space-y-3 pt-4 border-t border-[var(--color-border)]">
-          <label className="block font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+          <label className="block font-mono-tech text-xs text-[var(--color-text-secondary)]">
             Never Archive Automatically
           </label>
           <div className="flex gap-2">
@@ -271,11 +261,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               value={newNeverArchiveSender}
               onChange={(e) => setNewNeverArchiveSender(e.target.value)}
               placeholder="e.g. notifications@github.com"
-              className="flex-1 px-3 py-1.5 text-xs bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)]"
+              className="flex-1 px-3 py-1.5 text-xs bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--color-forest)] rounded-md"
             />
             <button
               onClick={addNeverArchiveSender}
-              className="px-3 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90"
+              className="px-3 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 rounded-md"
             >
               Add Rule
             </button>
@@ -285,7 +275,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {preferences.neverArchiveSenders.map((sender) => (
               <span
                 key={sender}
-                className="px-2.5 py-1 text-xs font-mono-tech bg-[var(--color-surface-secondary)] border border-[var(--color-border)] flex items-center gap-1.5"
+                className="px-2.5 py-1 text-xs font-mono-tech bg-[var(--color-surface-secondary)] border border-[var(--color-border)] flex items-center gap-1.5 rounded-md"
               >
                 <span>{sender}</span>
                 <button
@@ -301,7 +291,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Gmail Label Hierarchy Setup */}
-      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4">
+      <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4 rounded-lg">
         <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
           <div>
             <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal">
@@ -314,8 +304,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <button
             onClick={onProvisionLabels}
-            disabled={isProvisioningLabels || isDemoMode}
-            className="px-3.5 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 disabled:opacity-50"
+            disabled={isProvisioningLabels}
+            className="px-3.5 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 disabled:opacity-50 rounded-md"
           >
             {isProvisioningLabels ? 'Provisioning...' : 'Provision Labels'}
           </button>
@@ -323,12 +313,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono-tech text-xs text-[var(--color-text-secondary)]">
           {KAIRO_STANDARD_LABELS.map((lbl) => (
-            <div key={lbl} className="p-2 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] truncate">
+            <div key={lbl} className="p-2 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] truncate rounded-lg">
               {lbl}
             </div>
           ))}
         </div>
       </section>
+
+      {onOpenUsabilityTesting && (
+        <section aria-labelledby="dev-heading" className="rounded-lg bg-[var(--color-surface-main)] p-6">
+          <h2 id="dev-heading" className="text-lg font-semibold tracking-tight">Developer</h2>
+          <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+            Tools for testing KAIRO itself. They do not change your mail.
+          </p>
+          <button
+            onClick={onOpenUsabilityTesting}
+            className="mt-4 inline-flex h-10 items-center rounded-md bg-[var(--color-surface-secondary)] px-4 text-sm font-semibold hover:bg-[var(--color-surface-hover)]"
+          >
+            Open usability testing suite
+          </button>
+        </section>
+      )}
     </div>
   );
 };

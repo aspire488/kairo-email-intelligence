@@ -7,7 +7,7 @@
 Turn inbox noise into a clear picture of what needs your attention.
 
 <p>
-<img src="https://img.shields.io/badge/status-in%20development-E65038?style=flat-square&labelColor=20222B" alt="In development"/>
+<a href="https://kairo-email-intelligence.vercel.app"><img src="https://img.shields.io/badge/status-live-E65038?style=flat-square&labelColor=20222B" alt="Live"/></a>
 <img src="https://img.shields.io/github/license/aspire488/kairo-email-intelligence?style=flat-square&color=E65038&labelColor=20222B" alt="MIT License"/>
 <img src="https://img.shields.io/github/last-commit/aspire488/kairo-email-intelligence?style=flat-square&color=526A99&labelColor=20222B" alt="Last commit"/>
 <img src="https://img.shields.io/badge/Gmail-integration-20222B?style=flat-square&logo=gmail&logoColor=F5F0E8" alt="Gmail"/>
@@ -16,10 +16,19 @@ Turn inbox noise into a clear picture of what needs your attention.
 <img src="https://img.shields.io/badge/TypeScript-20222B?style=flat-square&logo=typescript&logoColor=F5F0E8" alt="TypeScript"/>
 </p>
 
-<a href="#why-kairo">Why KAIRO</a> · <a href="#capabilities">Capabilities</a> · <a href="#architecture">Architecture</a> · <a href="#security">Security</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
+<a href="https://kairo-email-intelligence.vercel.app"><strong>Open KAIRO</strong></a> · <a href="#why-kairo">Why KAIRO</a> · <a href="#capabilities">Capabilities</a> · <a href="#architecture">Architecture</a> · <a href="#security">Security</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
 <img src="https://capsule-render.vercel.app/api?type=rect&color=E65038&height=3&section=header" width="100%" alt=""/>
 
 </div>
+
+## Try it
+
+**Live:** https://kairo-email-intelligence.vercel.app. Sign in with Google and allow Gmail access.
+
+- Works in any desktop or phone browser, and installs as an app: Chrome or Edge **Install KAIRO**, Android **Add to Home screen**, iPhone Safari **Share → Add to Home Screen**.
+- KAIRO is awaiting Google's OAuth verification, so Google shows an "unverified app" warning and access is limited to invited test users for now.
+- AI works out of the box; you can add your own free Gemini key in **Settings → AI**.
+- Also available as an agent skill for Claude Code and compatible agents: [`agensi-skill/`](agensi-skill/).
 
 ## Why KAIRO
 
@@ -179,6 +188,25 @@ Set the required environment values in your local `.env` file. Never commit that
 ```bash
 npm run dev
 ```
+
+### Configure Google sign-in
+
+Sign-in stays disabled until a Firebase web configuration is present. The app never fabricates a
+session or a demo mailbox; a signed-out build shows the welcome page and says what is missing.
+
+1. Firebase console → select or create a project → **Authentication** → enable the **Google** provider.
+2. Add authorized domains: `localhost` and your deployed host.
+3. **Project settings → Your apps → Web app** → copy the SDK config into `.env`
+   (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
+   `VITE_FIREBASE_APP_ID`).
+4. Set `FIREBASE_PROJECT_ID` to the same project id — the server validates ID tokens against it.
+5. Enable the **Gmail API** in Google Cloud and configure the OAuth consent screen for the
+   `gmail.modify` and `gmail.labels` scopes.
+6. Run `npm run check:auth`. It reports which values are missing or still placeholders without ever
+   printing a secret.
+
+For Android and desktop builds, also set `VITE_API_BASE_URL` to the deployed API origin and rebuild:
+installed builds load their UI locally and cannot resolve a relative `/api`.
 
 The Vite development server is configured for port `3000`. To run the Express server:
 

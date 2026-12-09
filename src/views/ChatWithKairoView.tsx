@@ -1,22 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  Send,
-  Plus,
-  Trash2,
-  Edit2,
-  Check,
-  X,
-  ExternalLink,
-  Search,
-  MessageSquare,
-  ArrowRight,
-  ShieldCheck,
-  FileEdit,
-  Archive,
-  ChevronRight,
-  AlertCircle,
-  Sparkles,
-} from 'lucide-react';
+import { Archive, ArrowRight, ArrowSquareOut, CaretRight, ChatCircle, Check, MagnifyingGlass, NotePencil, PaperPlaneRight, PencilSimple, Plus, ShieldCheck, Sparkle, Trash, WarningCircle, X } from '@phosphor-icons/react';
+import { apiJson, ApiError } from '../lib/api.ts';
+import { answerLocally, toChatExcerpt } from '../lib/localAssistant.ts';
+import { MiniMarkdown } from '../components/MiniMarkdown.tsx';
 import {
   ChatConversation,
   ChatMessage,
@@ -35,6 +21,8 @@ interface ChatWithKairoViewProps {
   preferences: UserPreferences;
   onOpenEmail: (email: EmailMessage) => void;
   onExecuteAction?: (action: ChatSuggestedAction) => Promise<void>;
+  /** Opens Settings → AI so the user can add their free Gemini key. */
+  onOpenAiSettings?: () => void;
 }
 
 const QUICK_PROMPTS = [
@@ -51,9 +39,11 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
   preferences,
   onOpenEmail,
   onExecuteAction,
+  onOpenAiSettings,
 }) => {
   const [conversations, setConversations] = useState<ChatConversation[]>(loadChatConversations);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [answerSource, setAnswerSource] = useState<'unknown' | 'ai' | 'rules' | 'rules-fallback'>('unknown');
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [activeToolStatus, setActiveToolStatus] = useState<string | null>(null);
@@ -173,22 +163,20 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
         : [{ role: 'user', content: text }];
 
       // Call server Gemini endpoint
-      const response = await fetch('/api/ai/chat', {
+      const data = await apiJson<{
+        reply?: string;
+        toolCalls?: ChatMessage['toolCalls'];
+        referencedEmailIds?: string[];
+        suggestedActions?: ChatMessage['suggestedActions'];
+      }>('/api/ai/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: conversationTurns,
-          emails,
+          emails: emails.slice(0, 40).map(toChatExcerpt),
           userEmail,
           preferences,
         }),
       });
-
-      if (!response.ok) {
-        throw new Error(`Chat API response code: ${response.status}`);
-      }
-
-      const data = await response.json();
 
       const assistantMessage: ChatMessage = {
         id: `msg_${Date.now()}_assistant`,
@@ -213,7 +201,26 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
 
       setConversations(updatedWithAssistant);
       saveChatConversations(updatedWithAssistant);
+      setAnswerSource('ai');
     } catch (err: any) {
+      // No AI on the server (or it is unreachable): answer from the user's synced mail with KAIRO's rules.
+      if (err instanceof ApiError && ['ai_not_configured', 'ai_upstream_error'].includes(err.code)) {
+        const local = answerLocally(text, emails);
+        const localMessage: ChatMessage = {
+          id: `msg_${Date.now()}_local`,
+          role: 'assistant',
+          content: local.reply,
+          timestamp: new Date().toISOString(),
+          referencedEmailIds: local.referencedEmailIds,
+        };
+        const updatedWithLocal = updatedWithUser.map((conv) =>
+          conv.id === activeConversationId ? { ...conv, updatedAt: new Date().toISOString(), messages: [...conv.messages, localMessage] } : conv
+        );
+        setConversations(updatedWithLocal);
+        saveChatConversations(updatedWithLocal);
+        setAnswerSource(err.code === 'ai_not_configured' ? 'rules' : 'rules-fallback');
+        return;
+      }
       console.error('Failed to get chat response:', err);
       const errorMessage: ChatMessage = {
         id: `msg_${Date.now()}_err`,
@@ -244,10 +251,10 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
     <div className="max-w-7xl mx-auto pb-12">
       {/* Workspace Header */}
       <div className="border-b border-[var(--color-border)] pb-5 pt-2 mb-6">
-        <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+        <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
           Intelligent Research Assistant
         </span>
-        <h1 className="font-editorial text-4xl text-[var(--color-text-primary)] font-normal mt-0.5">
+        <h1 className="font-editorial text-2xl sm:text-3xl text-[var(--color-text-primary)] font-normal mt-0.5">
           Chat with KAIRO
         </h1>
         <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1 max-w-2xl">
@@ -256,17 +263,17 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
       </div>
 
       {/* Two-Column Conversational Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 border border-[var(--color-border)] bg-[var(--color-surface-main)] min-h-[700px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 border border-[var(--color-border)] bg-[var(--color-surface-main)] min-h-[700px] rounded-lg">
         {/* Left Column: Inquiries List (4 cols) */}
         <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[var(--color-border)] flex flex-col h-[700px]">
           {/* Rail Header */}
           <div className="p-4 border-b border-[var(--color-border)] flex items-center justify-between">
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-text-secondary)]">
+            <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
               Inquiry Sessions
             </span>
             <button
               onClick={handleCreateNewChat}
-              className="px-2.5 py-1 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 transition-opacity flex items-center gap-1"
+              className="px-2.5 py-1 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 transition-opacity flex items-center gap-1 rounded-md"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Inquiry</span>
@@ -304,7 +311,7 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                           if (e.key === 'Escape') setEditingConvId(null);
                         }}
                         autoFocus
-                        className="flex-1 px-2 py-0.5 text-xs bg-[var(--color-surface-main)] border border-[var(--color-forest)] text-[var(--color-text-primary)] focus:outline-none"
+                        className="flex-1 px-2 py-0.5 text-xs bg-[var(--color-surface-main)] border border-[var(--color-forest)] text-[var(--color-text-primary)] focus:outline-none rounded-md"
                       />
                       <button
                         onClick={() => handleSaveRename(conv.id)}
@@ -325,7 +332,7 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                         <p className="text-xs font-medium text-[var(--color-text-primary)] truncate">
                           {conv.title}
                         </p>
-                        <p className="font-mono-tech text-[10px] text-[var(--color-text-secondary)] mt-0.5">
+                        <p className="font-mono-tech text-xs text-[var(--color-text-secondary)] mt-0.5">
                           {conv.messages.length} exchanges ·{' '}
                           {new Date(conv.updatedAt).toLocaleDateString(undefined, {
                             month: 'short',
@@ -340,7 +347,7 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                           title="Rename Inquiry"
                           className="p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
                         >
-                          <Edit2 className="w-3 h-3" />
+                          <PencilSimple className="w-3 h-3" />
                         </button>
                         {conversations.length > 1 && (
                           <button
@@ -348,7 +355,7 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                             title="Delete Inquiry"
                             className="p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-oxide)]"
                           >
-                            <Trash2 className="w-3 h-3" />
+                            <Trash className="w-3 h-3" />
                           </button>
                         )}
                       </div>
@@ -361,12 +368,12 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
         </div>
 
         {/* Right Column: Active Conversation Canvas (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col h-[700px] bg-[var(--color-surface-main)]">
+        <div className="lg:col-span-8 flex flex-col h-[700px] bg-[var(--color-surface-main)] rounded-lg">
           {/* Conversation Messages */}
           <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-8">
             {(!activeConversation || activeConversation.messages.length === 0) ? (
               <div className="py-12 max-w-xl mx-auto space-y-6 text-center">
-                <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-forest)]">
+                <span className="font-mono-tech text-xs text-[var(--color-forest)]">
                   Intelligence Co-Pilot Ready
                 </span>
                 <h2 className="font-editorial text-3xl text-[var(--color-text-primary)] font-normal">
@@ -382,10 +389,10 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                     <button
                       key={idx}
                       onClick={() => handleSendMessage(prompt.query)}
-                      className="p-3 bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] hover:border-[var(--color-forest)] text-xs text-[var(--color-text-primary)] text-left transition-colors"
+                      className="p-3 bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] hover:border-[var(--color-forest)] text-xs text-[var(--color-text-primary)] text-left transition-colors rounded-lg"
                     >
                       <p className="font-medium">{prompt.label}</p>
-                      <p className="text-[11px] text-[var(--color-text-secondary)] mt-0.5 line-clamp-1">
+                      <p className="text-xs text-[var(--color-text-secondary)] mt-0.5 line-clamp-1">
                         {prompt.query}
                       </p>
                     </button>
@@ -399,10 +406,10 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                 return (
                   <div
                     key={message.id}
-                    className={`space-y-3 ${isAssistant ? '' : 'pl-4 border-l-2 border-[var(--color-forest)]'}`}
+                    className={`space-y-3 ${isAssistant ? '' : 'pl-4'}`}
                   >
                     {/* Role Header */}
-                    <div className="flex items-center gap-2 font-mono-tech text-[11px] text-[var(--color-text-secondary)]">
+                    <div className="flex items-center gap-2 font-mono-tech text-xs text-[var(--color-text-secondary)]">
                       <span className={isAssistant ? 'font-semibold text-[var(--color-forest)]' : 'text-[var(--color-text-primary)]'}>
                         {isAssistant ? 'KAIRO' : 'YOU'}
                       </span>
@@ -421,7 +428,7 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                         {message.toolCalls.map((tc, idx) => (
                           <div
                             key={idx}
-                            className="px-2.5 py-0.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] flex items-center gap-1.5"
+                            className="px-2.5 py-0.5 bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] flex items-center gap-1.5 rounded-lg"
                           >
                             <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-forest)]" />
                             <span>{tc.name}</span>
@@ -432,14 +439,14 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                     )}
 
                     {/* Message Text Content */}
-                    <div className="prose prose-sm max-w-none text-sm text-[var(--color-text-primary)] leading-relaxed whitespace-pre-wrap font-sans">
-                      {message.content}
+                    <div className="prose prose-sm max-w-none text-sm text-[var(--color-text-primary)] leading-relaxed font-sans">
+                      {isAssistant ? <MiniMarkdown text={message.content} /> : <span className="whitespace-pre-wrap">{message.content}</span>}
                     </div>
 
                     {/* Inline Referenced Emails */}
                     {isAssistant && message.referencedEmailIds && message.referencedEmailIds.length > 0 && (
                       <div className="pt-2 space-y-2">
-                        <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--color-text-secondary)]">
+                        <span className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
                           Referenced Communications
                         </span>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -451,20 +458,20 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                               <div
                                 key={id}
                                 onClick={() => onOpenEmail(refEmail)}
-                                className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] hover:border-[var(--color-forest)] cursor-pointer transition-colors text-xs space-y-1"
+                                className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] hover:border-[var(--color-forest)] cursor-pointer transition-colors text-xs space-y-1 rounded-lg"
                               >
-                                <div className="flex items-center justify-between text-[11px] font-mono-tech">
+                                <div className="flex items-center justify-between text-xs font-mono-tech">
                                   <span className="font-medium text-[var(--color-text-primary)] truncate max-w-[140px]">
                                     {refEmail.fromName}
                                   </span>
                                   <span className="text-[var(--color-forest)]">
-                                    P{refEmail.classification?.priority ?? 1}
+                                    {refEmail.classification ? `P${refEmail.classification.priority}` : 'Unsorted'}
                                   </span>
                                 </div>
                                 <p className="font-medium text-[var(--color-text-primary)] truncate">
                                   {refEmail.subject}
                                 </p>
-                                <p className="text-[11px] text-[var(--color-text-secondary)] line-clamp-1">
+                                <p className="text-xs text-[var(--color-text-secondary)] line-clamp-1">
                                   {refEmail.snippet}
                                 </p>
                               </div>
@@ -477,26 +484,26 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                     {/* Inline Suggested Actions */}
                     {isAssistant && message.suggestedActions && message.suggestedActions.length > 0 && (
                       <div className="pt-3 border-t border-[var(--color-border)]/60 space-y-2">
-                        <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[var(--color-brass)]">
+                        <span className="font-mono-tech text-xs text-[var(--color-brass)]">
                           Proposed Action
                         </span>
                         {message.suggestedActions.map((action) => (
                           <div
                             key={action.id}
-                            className="p-3.5 bg-[var(--color-surface-secondary)] border border-[var(--color-brass)]/40 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                            className="p-3.5 bg-[var(--color-surface-secondary)] border border-[var(--color-brass)]/40 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg"
                           >
                             <div className="space-y-0.5">
                               <p className="font-medium text-[var(--color-text-primary)]">
                                 {action.description}
                               </p>
-                              <p className="font-mono-tech text-[11px] text-[var(--color-text-secondary)]">
+                              <p className="font-mono-tech text-xs text-[var(--color-text-secondary)]">
                                 Action Type: {action.actionType}
                               </p>
                             </div>
 
                             <button
                               onClick={() => onExecuteAction && onExecuteAction(action)}
-                              className="px-3 py-1.5 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium shrink-0 hover:opacity-90 transition-opacity"
+                              className="px-3 py-1.5 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium shrink-0 hover:opacity-90 transition-opacity rounded-md"
                             >
                               Approve & Execute
                             </button>
@@ -523,7 +530,7 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
           </div>
 
           {/* Chat Composer */}
-          <div className="p-4 border-t border-[var(--color-border)] bg-[var(--color-surface-main)]">
+          <div className="p-4 border-t border-[var(--color-border)] bg-[var(--color-surface-main)] rounded-lg">
             <div className="relative">
               <textarea
                 value={inputMessage}
@@ -537,7 +544,7 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                 placeholder="Ask KAIRO to analyze an email, search threads, or review PRs..."
                 rows={2}
                 disabled={isLoading}
-                className="w-full p-3 pr-12 text-xs bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-forest)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] resize-none"
+                className="w-full p-3 pr-12 text-xs bg-[var(--color-surface-secondary)]/60 border border-[var(--color-border)] focus:outline-none focus:border-[var(--color-forest)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] resize-none rounded-lg"
               />
 
               <button
@@ -545,13 +552,18 @@ export const ChatWithKairoView: React.FC<ChatWithKairoViewProps> = ({
                 disabled={!inputMessage.trim() || isLoading}
                 className="absolute right-3 bottom-4 p-1.5 bg-[var(--color-forest)] text-[var(--color-canvas)] hover:opacity-90 transition-opacity disabled:opacity-40"
               >
-                <Send className="w-3.5 h-3.5" />
+                <PaperPlaneRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-[10px] font-mono-tech text-[var(--color-text-secondary)] mt-2">
+            <div className="flex items-center justify-between text-xs font-mono-tech text-[var(--color-text-secondary)] mt-2">
               <span>Return to submit · Shift+Return for line break</span>
-              <span>Gemini 3.8 Flash Context Engine</span>
+              {answerSource === 'rules' && onOpenAiSettings && (
+                <button type="button" onClick={onOpenAiSettings} className="underline underline-offset-2 text-[var(--color-text-primary)] hover:opacity-80 mr-2">
+                  Turn on AI with your free Gemini key
+                </button>
+              )}
+              <span>{answerSource === 'ai' ? 'Answered by Gemini from your synced mail' : answerSource === 'rules' ? 'AI not configured: answers use KAIRO rules on your synced mail' : answerSource === 'rules-fallback' ? 'AI unavailable: answered with KAIRO rules' : 'Answers come only from your synced mail'}</span>
             </div>
           </div>
         </div>

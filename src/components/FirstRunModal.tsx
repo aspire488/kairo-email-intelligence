@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Shield, ArrowRight, Archive } from 'lucide-react';
+import { Archive, ArrowRight, CheckCircle, Shield } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
+import { DialogFrame } from './DialogFrame.tsx';
 
 interface FirstRunModalProps {
   isOpen: boolean;
@@ -44,11 +45,11 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="w-full max-w-xl bg-[var(--color-surface-main)] border border-[var(--color-border)] shadow-2xl p-6 sm:p-8 space-y-6">
+    <DialogFrame label="First run setup" onClose={onDismiss}>
+      <div className="kairo-dialog rounded-lg dark:border dark:border-[var(--color-border)] w-full max-w-xl bg-[var(--color-surface-main)] shadow-2xl p-6 sm:p-8 space-y-6">
         {step === 1 ? (
           <div className="space-y-5">
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-forest)]">
+            <span className="font-mono-tech text-xs text-[var(--color-forest)]">
               Initial Inbox Synthesis
             </span>
             <h2 className="font-editorial text-3xl text-[var(--color-text-primary)] font-normal">
@@ -59,27 +60,27 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
             </p>
 
             <div className="grid grid-cols-2 gap-3 pt-2 text-xs font-mono-tech">
-              <div className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)]">
+              <div className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] rounded-lg">
                 <span className="text-[var(--color-text-secondary)]">Urgent / Important</span>
-                <p className="text-lg font-bold text-[var(--color-forest)] mt-0.5">
+                <p className="text-lg font-semibold text-[var(--color-forest)] mt-0.5">
                   {criticalCount + importantCount}
                 </p>
               </div>
-              <div className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)]">
+              <div className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] rounded-lg">
                 <span className="text-[var(--color-text-secondary)]">Open Source Activity</span>
-                <p className="text-lg font-bold text-[var(--color-text-primary)] mt-0.5">
+                <p className="text-lg font-semibold text-[var(--color-text-primary)] mt-0.5">
                   {ossCount}
                 </p>
               </div>
-              <div className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)]">
+              <div className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] rounded-lg">
                 <span className="text-[var(--color-text-secondary)]">Automated Newsletters</span>
-                <p className="text-lg font-bold text-[var(--color-text-secondary)] mt-0.5">
+                <p className="text-lg font-semibold text-[var(--color-text-secondary)] mt-0.5">
                   {promoCount}
                 </p>
               </div>
-              <div className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)]">
+              <div className="p-3 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] rounded-lg">
                 <span className="text-[var(--color-text-secondary)]">Noise Filtered</span>
-                <p className="text-lg font-bold text-[var(--color-forest)] mt-0.5">
+                <p className="text-lg font-semibold text-[var(--color-forest)] mt-0.5">
                   {totalAnalyzed > 0 ? Math.round((promoCount / totalAnalyzed) * 100) : 0}%
                 </p>
               </div>
@@ -88,7 +89,7 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
             <div className="flex justify-end pt-4 border-t border-[var(--color-border)]">
               <button
                 onClick={() => setStep(2)}
-                className="px-4 py-2 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 flex items-center gap-1.5"
+                className="px-4 py-2 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 flex items-center gap-1.5 rounded-md"
               >
                 <span>Configure Safety Safeguards</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -97,7 +98,7 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
           </div>
         ) : (
           <div className="space-y-5">
-            <span className="font-mono-tech text-xs uppercase tracking-wider text-[var(--color-forest)]">
+            <span className="font-mono-tech text-xs text-[var(--color-forest)]">
               Safeguard Architecture
             </span>
             <h2 className="font-editorial text-3xl text-[var(--color-text-primary)] font-normal">
@@ -108,7 +109,7 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
             </p>
 
             <div className="space-y-3 pt-2 text-xs">
-              <label className="p-3 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] flex items-start gap-3 cursor-pointer">
+              <label className="p-3 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] flex items-start gap-3 cursor-pointer rounded-lg">
                 <input
                   type="checkbox"
                   checked={createStandardLabels}
@@ -119,13 +120,13 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
                   <span className="font-medium text-[var(--color-text-primary)]">
                     Provision KAIRO Label Taxonomy
                   </span>
-                  <p className="text-[var(--color-text-secondary)] text-[11px] leading-relaxed">
+                  <p className="text-[var(--color-text-secondary)] text-xs leading-relaxed">
                     Creates organized label folders in your Gmail account for Priority, OSS, and Career.
                   </p>
                 </div>
               </label>
 
-              <label className="p-3 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] flex items-start gap-3 cursor-pointer">
+              <label className="p-3 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] flex items-start gap-3 cursor-pointer rounded-lg">
                 <input
                   type="checkbox"
                   checked={keepDryRun}
@@ -136,7 +137,7 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
                   <span className="font-medium text-[var(--color-text-primary)]">
                     Activate Dry-Run Mode (Recommended)
                   </span>
-                  <p className="text-[var(--color-text-secondary)] text-[11px] leading-relaxed">
+                  <p className="text-[var(--color-text-secondary)] text-xs leading-relaxed">
                     Simulates operations in memory without altering your real mailbox until you feel fully confident.
                   </p>
                 </div>
@@ -153,7 +154,7 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
               <button
                 onClick={handleFinish}
                 disabled={isSettingUp}
-                className="px-4 py-2 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 disabled:opacity-50"
+                className="px-4 py-2 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 disabled:opacity-50 rounded-md"
               >
                 {isSettingUp ? 'Finalizing Setup...' : 'Enter KAIRO Workspace'}
               </button>
@@ -161,6 +162,6 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </DialogFrame>
   );
 };

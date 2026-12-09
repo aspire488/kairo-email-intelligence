@@ -10,7 +10,7 @@ import {
 const GITHUB_SENDER_REGEX = /notifications@github\.com|noreply@github\.com/i;
 const GITHUB_SUBJECT_PR_REGEX = /\[([^\]]+)\]\s+(?:Re:\s+)?(.+?)\s+\(#(\d+)\)/i;
 const GITHUB_SUBJECT_ISSUE_REGEX = /\[([^\]]+)\]\s+(?:Re:\s+)?(.+?)\s+#(\d+)/i;
-const CI_FAIL_KEYWORDS = /(workflow run failed|build failed|check_run failed|ci failed|failing checks|tests failed|action failed|job failed|continuous-integration.*failed)/i;
+const CI_FAIL_KEYWORDS = /(workflow run failed|\brun failed:|build failed|check_run failed|ci failed|failing checks|tests failed|action failed|job failed|continuous-integration.*failed)/i;
 const PR_MERGED_KEYWORDS = /(merged pull request|merged #|pull request was merged)/i;
 const PR_APPROVED_KEYWORDS = /(approved these changes|approved your pull request|approved this pull request)/i;
 const PR_CHANGES_REQUESTED_KEYWORDS = /(requested changes|changes were requested|requested review from)/i;
@@ -43,19 +43,7 @@ export function deterministicClassify(
   const body = (email.bodyText || '').toLowerCase();
   const fullText = `${subject} ${email.snippet} ${body}`;
 
-  // Check user preference overrides first
-  if (preferences?.senderCategoryOverrides?.[email.fromAddress]) {
-    const cat = preferences.senderCategoryOverrides[email.fromAddress];
-    return {
-      category: cat,
-      priority: cat === 'CRITICAL' ? 0 : cat === 'IMPORTANT' ? 1 : 3,
-      confidence: 1.0,
-      reason: `User defined preference for sender ${email.fromAddress}`,
-      suggested_label: `KAIRO/${cat}`,
-      source: 'user_override',
-    };
-  }
-
+  // Sender rules the user set explicitly in Settings or the correction dialog.
   if (preferences?.alwaysPrioritizeSenders?.some((s) => email.fromAddress.toLowerCase().includes(s.toLowerCase()))) {
     return {
       category: 'IMPORTANT',
@@ -65,7 +53,8 @@ export function deterministicClassify(
       confidence: 0.99,
       reason: `Sender ${email.fromAddress} is marked as Always Prioritized`,
       suggested_label: 'KAIRO/IMPORTANT',
-      source: 'user_override',
+      // A rule, not a per-message correction: recomputed on every sync so removing the sender takes effect.
+      source: 'deterministic',
     };
   }
 
@@ -88,7 +77,21 @@ export function deterministicClassify(
   }
 
   // 1. Critical security / financial detection
-  if (SECURITY_KEYWORDS.test(subject) || (SECURITY_KEYWORDS.test(fullText) && (from.includes('google') || from.includes('github') || from.includes('aws') || from.includes('bank')))) {
+  // A security phrase only in the body of a provider notice (e.g. "you shared data with an app")
+  // is worth a look, not an emergency: P1, not P0.
+  if (!SECURITY_KEYWORDS.test(subject) && SECURITY_KEYWORDS.test(fullText) && (from.includes('google') || from.includes('github') || from.includes('aws') || from.includes('bank'))) {
+    return {
+      category: 'IMPORTANT',
+      priority: 1,
+      action_required: false,
+      action: 'Review this account notice',
+      confidence: 0.7,
+      reason: 'Provider account notice that mentions security; the subject is not an alert',
+      suggested_label: 'KAIRO/IMPORTANT',
+      source: 'deterministic',
+    };
+  }
+  if (SECURITY_KEYWORDS.test(subject)) {
     return {
       category: 'CRITICAL',
       priority: 0,
@@ -130,6 +133,8 @@ export function deterministicClassify(
         prNum = parseInt(issueMatch[3], 10);
       }
     }
+    // Workflow runs carry no PR number but still name the repo as "[owner/repo]".
+    repo ??= subject.match(/\[([\w.-]+\/[\w.-]+)\]/)?.[1] ?? null;
 
     // Determine OSS Action State
     let ossStatus: OSSActionState = 'INFORMATIONAL';
@@ -172,7 +177,7 @@ export function deterministicClassify(
       repository: repo,
       pr_number: prNum,
       confidence: 0.94,
-      reason: `GitHub activity for ${repo || 'repository'} (#${prNum || 'thread'}) - ${ossStatus.replace('_', ' ')}`,
+      reason: `GitHub activity for ${repo || 'a repository'}${prNum ? ` #${prNum}` : ''}: ${ossStatus.replace('_', ' ').toLowerCase()}`,
       suggested_label: suggestedLabel,
       source: 'deterministic',
       ossStatus,
@@ -222,7 +227,25 @@ export function deterministicClassify(
   }
 
   // 6. Newsletters
-  if (NEWSLETTER_KEYWORDS.test(subject) || email.headers?.['list-unsubscribe']) {
+  const labels = email.labelIds || [];
+  // Gmail's own tab classifier is a strong signal for marketing mail.
+  if (labels.includes('CATEGORY_PROMOTIONS')) {
+    return {
+      category: 'PROMOTION',
+      priority: 4,
+      action_required: false,
+      action: null,
+      confidence: 0.85,
+      reason: 'Gmail filed this under Promotions',
+      suggested_label: 'KAIRO/PROMOTIONS',
+      source: 'deterministic',
+    };
+  }
+
+  const isBulk = Boolean(
+    email.headers?.['list-unsubscribe'] || email.headers?.['list-id'] || /^(bulk|list)$/i.test(email.headers?.['precedence'] || '')
+  );
+  if (NEWSLETTER_KEYWORDS.test(subject) || isBulk || labels.includes('CATEGORY_SOCIAL') || labels.includes('CATEGORY_FORUMS')) {
     return {
       category: 'NEWSLETTER',
       priority: 3,
@@ -248,13 +271,18 @@ export function aggregateOSSContributions(emails: EmailMessage[]): OSSContributi
     const classification = email.classification;
     if (classification?.category !== 'OSS' && !email.from.includes('github.com')) continue;
 
-    const repo = classification?.repository || 'github/repository';
-    const prNum = classification?.pr_number || 0;
-    const key = `${repo}#${prNum}`;
+    // GitHub subjects carry "[owner/repo]" and "(PR #123)" / "#123"; use them when classification didn't.
+    const subjectRepo = email.subject.match(/\[([\w.-]+\/[\w.-]+)\]/)?.[1];
+    const repo = classification?.repository || subjectRepo || 'GitHub';
+    const prNum = classification?.pr_number || Number(email.subject.match(/(?:PR\s*)?#(\d+)/i)?.[1] || 0);
+    // Notifications without a PR (workflow runs) group per repository and workflow, not into one bucket.
+    const workflow = prNum ? '' : email.subject.match(/Run (?:failed|succeeded|cancelled)?:?\s*([^-]+?)\s+-/i)?.[1]?.trim() || 'activity';
+    const key = prNum ? `${repo}#${prNum}` : `${repo}:${workflow}`;
 
     const existing = ossMap.get(key);
-    const dateObj = new Date(email.date);
-    const timestampStr = isNaN(dateObj.getTime()) ? email.date : dateObj.toISOString();
+    const internal = Number(email.internalDate);
+    const dateObj = Number.isFinite(internal) && internal > 0 ? new Date(internal) : new Date(email.date);
+    const timestampStr = isNaN(dateObj.getTime()) ? new Date(0).toISOString() : dateObj.toISOString();
 
     const isCiFailure =
       classification?.suggested_label === 'KAIRO/OSS/CI-FAILURES' ||
@@ -304,6 +332,10 @@ export function aggregateOSSContributions(emails: EmailMessage[]): OSSContributi
       });
     } else {
       existing.relatedEmails.push(email);
+      if (timestampStr > existing.timestamp) {
+        existing.timestamp = timestampStr;
+        existing.latestUpdate = email.snippet;
+      }
       // Prioritize actionable state if any notification in thread is actionable
       if (calculatedStatus === 'ACTION_REQUIRED') {
         existing.ossStatus = 'ACTION_REQUIRED';
@@ -313,6 +345,15 @@ export function aggregateOSSContributions(emails: EmailMessage[]): OSSContributi
       }
       if (isCiFailure) existing.ciStatus = 'failing';
       if (isMerged) existing.state = 'merged';
+    }
+  }
+
+  // A merged PR is finished. Stale CI-failure or review notifications that
+  // arrived earlier in the same thread must not keep it marked as pending.
+  for (const item of ossMap.values()) {
+    if (item.state === 'merged') {
+      item.ossStatus = 'PROGRESS';
+      item.nextRequiredAction = undefined;
     }
   }
 

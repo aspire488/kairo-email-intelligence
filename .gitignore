@@ -7,5 +7,24 @@ coverage/
 .env*
 !.env.example
 
+# Local build toolchain and scratch output (kept off the system drive)
+.tooling/
+.tmp/
+
+# Generated release artifacts and test evidence
+release/
+docs/qa/evidence/playwright-artifacts/
+docs/qa/evidence/playwright-report/
+
+# Native build output
+android/.gradle/
+android/app/build/
+src-tauri/target/
+src-tauri/gen/
+
+# Server database (sessions, sync state)
+.data/
+.vercel/
+
 # Capacitor-synced web build (contains bundled client config)
 android/app/src/main/assets/public/
