@@ -30,7 +30,7 @@ Pre-fix code:
 
 ```ts
 if (process.env.NODE_ENV !== 'production' && idToken.startsWith('test_simulated_')) {
-  return { uid: 'test-user-123', email: 'joeljigo3@gmail.com' };
+  return { uid: 'test-user-123', email: '<owner personal address>' };
 }
 ```
 
@@ -42,7 +42,7 @@ Fix: the branch is deleted. There is no token bypass in any environment. Test
 
 ### S3 — P1 — Personal address hardcoded in server and UI — **Fixed**
 
-`joeljigo3@gmail.com` appeared in the auth bypass and in fabricated device records. Removed from both.
+`<owner personal address>` appeared in the auth bypass and in fabricated device records. Removed from both.
 (It is now used **only** as an optional Google account-chooser hint in `auth.ts`, which is a product
 choice, not a credential.)
 

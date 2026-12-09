@@ -78,7 +78,7 @@ The repository was **far** from production-ready. It was a scaffold, not a shipp
 |---|---|---|
 | S1 | **P0** | `/api/ai/classify`, `/api/ai/briefing`, `/api/ai/draft-reply`, `/api/ai/smart-search`, `/api/ai/chat` had **no authentication at all** |
 | S2 | **P0** | `authenticateRequest` accepted any `Bearer test_simulated_*` token as `uid: test-user-123` whenever `NODE_ENV !== 'production'` (default when unset) |
-| S3 | **P1** | Hardcoded personal address `joeljigo3@gmail.com` in server and UI fallbacks |
+| S3 | **P1** | Hardcoded personal address `<owner personal address>` in server and UI fallbacks |
 | S4 | **P1** | No rate limiting anywhere; 10 MB JSON body limit on every route |
 | S5 | **P1** | No security headers, no CSP, no HSTS, no cache policy on API responses |
 | S6 | **P1** | Android `allowBackup="true"` with mailbox cache in WebView storage |

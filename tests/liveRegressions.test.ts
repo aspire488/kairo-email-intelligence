@@ -21,7 +21,7 @@ describe('security classification (regression: data-sharing notice marked CRITIC
     expect(deterministicClassify({ ...base, subject: 'Security alert', snippet: 'New sign-in', bodyText: 'New sign-in' })!.priority).toBe(0);
   });
   it('downgrades a body-only mention to P1', () => {
-    const r = deterministicClassify({ ...base, subject: 'You shared some Google Account data with Scribd Inc.', snippet: 'x', bodyText: 'Review in your security alert settings' });
+    const r = deterministicClassify({ ...base, subject: 'You shared some Google Account data with Example App Inc.', snippet: 'x', bodyText: 'Review in your security alert settings' });
     expect(r!.priority).toBe(1);
   });
 });
