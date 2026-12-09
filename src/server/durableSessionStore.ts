@@ -98,6 +98,8 @@ export class DurableSessionStore {
   constructor(target = resolveDbTarget(), key: Buffer | null = loadDataKey()) {
     this.target = target;
     this.isFile = target !== ':memory:' && !REMOTE_URL.test(target);
+    // libSQL opens a local file as soon as the client is created, so its folder must already exist.
+    if (this.isFile && !target.startsWith('file:')) fs.mkdirSync(path.dirname(path.resolve(target)), { recursive: true });
     const url = this.isFile ? (target.startsWith('file:') ? target : pathToFileURL(path.resolve(target)).href) : target;
     this.db = createClient({
       url,
@@ -109,7 +111,6 @@ export class DurableSessionStore {
   /** Schema is created once per instance; concurrent first calls share the same promise. */
   private init(): Promise<void> {
     this.ready ??= (async () => {
-      if (this.isFile && !this.target.startsWith('file:')) fs.mkdirSync(path.dirname(path.resolve(this.target)), { recursive: true });
       if (this.isFile) await this.db.execute('PRAGMA journal_mode = WAL');
       await this.db.executeMultiple(`
         CREATE TABLE IF NOT EXISTS device_sessions (

@@ -30,6 +30,13 @@ const session = (deviceId: string, accessToken = 'ya29.synthetic-token') => ({
 });
 
 describe('DurableSessionStore', () => {
+  it('creates a missing database folder (fresh CI checkout has no .data/)', async () => {
+    const dir = path.join(os.tmpdir(), `kairo-nodir-${crypto.randomUUID()}`, 'nested');
+    const store = new DurableSessionStore(path.join(dir, 'kairo.db'), null);
+    expect(await store.listUserDevices('nobody')).toEqual([]);
+    expect(fs.existsSync(dir)).toBe(true);
+  });
+
   it('survives a restart and never writes the token in plaintext', async () => {
     const file = tempDb();
     const key = crypto.randomBytes(32);
