@@ -84,7 +84,8 @@ function toAiError(operation: string, err: unknown): never {
 
 // Google's stable aliases; the lite model takes over when the main one sheds load (both free-tier).
 const MODEL = 'gemini-flash-latest';
-const FALLBACK_MODEL = 'gemini-flash-lite-latest';
+// Tried in order when Google sheds load; each is a separate capacity pool.
+const FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash'];
 const AI_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_TOKENS = 8192;
 const MAX_BODY_CHARS = 4000;
@@ -95,13 +96,18 @@ const CHAT_ACTION_TYPES = ['create_draft', 'archive', 'apply_label', 'open_threa
 
 /** Single choke point for model calls: 30s timeout, bounded output. Timeout surfaces as AiUpstreamError via callers. */
 async function generate(params: { contents: any; config?: Record<string, any> }) {
-  try {
-    return await generateOnce(params, MODEL);
-  } catch (err) {
-    // Gemini sheds load with 429/503 or stalls: retry once on the faster lite model instead of failing.
-    if (!/"code":\s*(429|503)|UNAVAILABLE|RESOURCE_EXHAUSTED|timed out/.test(err instanceof Error ? err.message : String(err))) throw err;
-    await new Promise((r) => setTimeout(r, 1000));
-    return generateOnce(params, FALLBACK_MODEL);
+  const models = [MODEL, ...FALLBACK_MODELS];
+  for (let i = 0; ; i++) {
+    try {
+      return await generateOnce(params, models[i]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const overloaded = /"code":\s*(429|503)|UNAVAILABLE|RESOURCE_EXHAUSTED/.test(msg);
+      // A timeout already spent 30s: allow one fallback only, so the request stays inside serverless limits.
+      const timedOut = /timed out/.test(msg) && i === 0;
+      if ((!overloaded && !timedOut) || i === models.length - 1) throw err;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
   }
 }
 

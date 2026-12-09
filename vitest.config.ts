@@ -12,6 +12,9 @@ export default defineConfig({
       // Set (empty) so dotenv never pulls a developer's real key from .env into tests.
       GEMINI_API_KEY: '',
       KAIRO_DATA_KEY: '',
+      // Never let tests reach a developer's hosted Turso database.
+      TURSO_DATABASE_URL: '',
+      TURSO_AUTH_TOKEN: '',
     },
     testTimeout: 20_000,
   },
