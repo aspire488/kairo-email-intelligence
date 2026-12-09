@@ -21,24 +21,29 @@ const PRODUCTION_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+/** Headers every response carries in production; also applied to Vercel's static files (scripts/build-vercel.mjs). */
+export const PRODUCTION_SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  // Must allow popups: `same-origin` severs window.opener, and the Firebase
+  // sign-in popup completes by posting its result back through it.
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Content-Security-Policy': PRODUCTION_CSP,
+};
+
 export function securityHeaders() {
   return (req: Request, res: Response, next: NextFunction): void => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    // Must allow popups: `same-origin` severs window.opener, and the Firebase
-    // sign-in popup completes by posting its result back through it.
-    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    for (const [name, value] of Object.entries(PRODUCTION_SECURITY_HEADERS)) {
+      // The Vite dev server injects inline scripts for HMR, so the CSP is production-only.
+      if (name !== 'Content-Security-Policy' || process.env.NODE_ENV === 'production') res.setHeader(name, value);
+    }
 
     // HSTS is only meaningful (and only safe) over HTTPS.
     const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
     if (process.env.NODE_ENV === 'production' && (req.secure || forwardedProto === 'https')) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    }
-
-    if (process.env.NODE_ENV === 'production') {
-      res.setHeader('Content-Security-Policy', PRODUCTION_CSP);
     }
 
     next();
