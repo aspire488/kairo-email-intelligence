@@ -37,7 +37,7 @@ npm run package:agensi
 npm run validate:agensi
 ```
 
-Output: `dist/agensi/kairo-email-intelligence.zip` (19,969 bytes, sha256 `3ce612ef50ecd3ee80800a35252fe869651696101f0d3df614c36f5739b5621a`). Packaging is deterministic. Validation passes.
+Output: `dist/agensi/kairo-email-intelligence.zip` (19,956 bytes, sha256 `5ec5f74490f8c479ca28f31e4f7249eb7d19b2a9cca45cc32d5af4396c674f3a`). Packaging is deterministic. Validation passes.
 
 ## Android debug build
 
