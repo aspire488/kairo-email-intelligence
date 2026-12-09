@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 
 export interface ShortcutActions {
   onSearch?: () => void;
+  /** Ctrl/Cmd+K. When provided it takes precedence over onSearch. */
+  onCommandMenu?: () => void;
   onOpenChat?: () => void;
   onOverview?: () => void;
   onPriorityInbox?: () => void;
@@ -31,7 +33,8 @@ export function useGlobalShortcuts(actions: ShortcutActions) {
 
         if (key === 'k') {
           e.preventDefault();
-          actions.onSearch?.();
+          if (actions.onCommandMenu) actions.onCommandMenu();
+          else actions.onSearch?.();
         } else if (key === 'j') {
           e.preventDefault();
           actions.onOpenChat?.();

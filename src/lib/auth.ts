@@ -1,11 +1,16 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
-  signInWithPopup,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
-  User,
+  signInWithPopup,
+  signInWithRedirect,
+  type Auth,
+  type User,
 } from 'firebase/auth';
+import { currentPlatform } from './platform.ts';
+import { resolveApiUrl } from './apiBase.ts';
 
 // Firebase browser configuration is injected at build time instead of committed
 // as a live project config. These values are public client identifiers, not
@@ -27,73 +32,219 @@ const requiredFirebaseConfig: Array<keyof typeof firebaseConfig> = [
   'appId',
 ];
 
-const missingFirebaseConfig = requiredFirebaseConfig.filter((key) => !firebaseConfig[key]);
-if (missingFirebaseConfig.length > 0) {
-  throw new Error(
-    `Missing Firebase configuration: ${missingFirebaseConfig.join(', ')}. Set the VITE_FIREBASE_* variables before building.`
-  );
-}
+/**
+ * Template values from .env.example must never be mistaken for real
+ * configuration: a half-configured build must stay disabled and say so.
+ */
+const PLACEHOLDER_PATTERN = /^(replace-with|your-|your_|changeme|todo|example)/i;
 
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+const isUsableConfigValue = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0 && !PLACEHOLDER_PATTERN.test(value.trim());
 
-export const GMAIL_SCOPES = [
-  'https://www.googleapis.com/auth/gmail.modify',
-  'https://www.googleapis.com/auth/gmail.labels',
-];
+const missingFirebaseConfig = requiredFirebaseConfig.filter(
+  (key) => !isUsableConfigValue(firebaseConfig[key])
+);
+
+/**
+ * When Firebase is not configured the application still runs, but only in the
+ * clearly-labelled sandbox. Sign-in is disabled rather than faked.
+ */
+export const isAuthConfigured = missingFirebaseConfig.length === 0;
+
+// gmail.modify is the single scope KAIRO needs: it covers reading, archiving
+// (label changes), creating labels, drafts and messages.send. It is a restricted
+// scope, so do not widen it; gmail.labels would be redundant.
+export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.modify'];
 
 const provider = new GoogleAuthProvider();
 GMAIL_SCOPES.forEach((scope) => provider.addScope(scope));
+provider.setCustomParameters({ prompt: 'select_account' });
 
-// Memory-only access token caching (Never store tokens in localStorage)
+let firebaseApp: FirebaseApp | null = null;
+let authInstance: Auth | null = null;
+
+function requireAuthInstance(): Auth {
+  if (!isAuthConfigured) {
+    throw new Error(
+      `Sign-in is unavailable: missing Firebase configuration (${missingFirebaseConfig.join(
+        ', '
+      )}). Set the VITE_FIREBASE_* variables at build time.`
+    );
+  }
+  if (!authInstance) {
+    firebaseApp = initializeApp(firebaseConfig);
+    authInstance = getAuth(firebaseApp);
+  }
+  return authInstance;
+}
+
+// Memory-only access token caching (never persisted to localStorage).
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 
+const DEVICE_ID_KEY = 'kairo_device_id_v1';
+
+/**
+ * Stable per-installation identifier. It is not a credential: it only scopes a
+ * server session record to the device that created it.
+ */
+export function getDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_ID_KEY);
+    if (existing) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(DEVICE_ID_KEY, generated);
+    return generated;
+  } catch {
+    return 'primary-device';
+  }
+}
+
+export function getDeviceName(): string {
+  return `${currentPlatform.os} ${currentPlatform.platform}`.slice(0, 64);
+}
+
+/** Firebase ID token for authenticating server API calls. */
+export const getIdToken = async (): Promise<string | null> => {
+  const currentUser = authInstance?.currentUser;
+  if (!currentUser) return null;
+  try {
+    return await currentUser.getIdToken();
+  } catch {
+    return null;
+  }
+};
+
+async function registerServerSession(accessToken: string): Promise<void> {
+  const idToken = await getIdToken();
+  if (!idToken) return;
+  try {
+    await fetch(resolveApiUrl('/api/auth/session'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+        'x-device-id': getDeviceId(),
+      },
+      body: JSON.stringify({
+        accessToken,
+        deviceId: getDeviceId(),
+        deviceName: getDeviceName(),
+        platform: currentPlatform.platform,
+      }),
+    });
+  } catch (e) {
+    console.warn('Server session registration skipped:', e instanceof Error ? e.message : 'unreachable');
+  }
+}
+
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: () => void
+  onAuthFailure?: (user: User | null, reason: 'network' | 'no-session') => void
 ) => {
+  if (!isAuthConfigured) {
+    cachedAccessToken = null;
+    if (onAuthFailure) onAuthFailure(null, 'no-session');
+    return () => {};
+  }
+
+  const auth = requireAuthInstance();
+
+  // Native WebViews cannot display auth popups; the redirect flow returns here.
+  if (currentPlatform.isNativeMobile) {
+    getRedirectResult(auth)
+      .then((result) => {
+        if (!result) return;
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        if (credential?.accessToken) {
+          cachedAccessToken = credential.accessToken;
+        }
+      })
+      .catch((e) => console.warn('Redirect sign-in could not be completed:', e?.code || 'unknown'));
+  }
+
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
         if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
-      } else {
-        // Attempt recovery from server-side session bridge using verified Firebase ID token
-        try {
-          const idToken = await user.getIdToken();
-          const res = await fetch('/api/auth/session', {
-            headers: { Authorization: `Bearer ${idToken}` },
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data?.authenticated && typeof data?.accessToken === 'string' && data.accessToken) {
-              const validToken: string = data.accessToken;
-              cachedAccessToken = validToken;
-              if (onAuthSuccess) {
-                onAuthSuccess(user, validToken);
-                return;
-              }
-            }
-          }
-        } catch (e) {
-          console.warn('Session recovery check failed:', e);
-        }
+        return;
+      }
 
-        if (!isSigningIn) {
-          cachedAccessToken = null;
-          if (onAuthFailure) onAuthFailure();
+      // Attempt recovery from the server-side session bridge using a verified ID token.
+      let reason: 'network' | 'no-session' = 'no-session';
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch(
+          `${resolveApiUrl('/api/auth/session')}?deviceId=${encodeURIComponent(getDeviceId())}`,
+          { headers: { Authorization: `Bearer ${idToken}`, 'x-device-id': getDeviceId() } }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.authenticated && typeof data?.accessToken === 'string' && data.accessToken) {
+            cachedAccessToken = data.accessToken;
+            if (onAuthSuccess) onAuthSuccess(user, data.accessToken);
+            return;
+          }
         }
+      } catch (e) {
+        reason = 'network';
+        console.warn('Session recovery check failed:', e instanceof Error ? e.message : 'unreachable');
+      }
+
+      if (!isSigningIn) {
+        cachedAccessToken = null;
+        if (onAuthFailure) onAuthFailure(user, reason);
       }
     } else {
       cachedAccessToken = null;
-      if (onAuthFailure) onAuthFailure();
+      if (onAuthFailure) onAuthFailure(null, 'no-session');
     }
   });
 };
 
+/**
+ * Maps a Firebase error code to an actionable, non-sensitive message. Raw SDK
+ * messages are never shown: they can echo identifiers and tell the user nothing.
+ */
+export function describeAuthError(error: unknown): string {
+  const code = typeof (error as { code?: unknown })?.code === 'string' ? (error as { code: string }).code : '';
+  switch (code) {
+    case 'auth/configuration-not-found':
+    case 'auth/operation-not-allowed':
+      return 'Sign-in is disabled in this Firebase project. Enable Authentication, then enable the Google provider in the Firebase console.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for sign-in. Add it under Authentication → Settings → Authorized domains.';
+    case 'auth/popup-blocked':
+      return 'The browser blocked the sign-in window. Allow pop-ups for this site and try again.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Sign-in was cancelled before it finished. Try again when ready.';
+    case 'auth/network-request-failed':
+      return 'Could not reach Google. Check your connection and try again.';
+    case 'auth/account-exists-with-different-credential':
+      return 'This address already signs in with a different provider. Use that method instead.';
+    case 'auth/internal-error':
+      return 'Google sign-in could not start. A blocked third-party script is the usual cause.';
+    default:
+      return 'Sign-in failed. Please try again.';
+  }
+}
+
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
+  const auth = requireAuthInstance();
   try {
     isSigningIn = true;
+
+    if (currentPlatform.isNativeMobile) {
+      // Custom Tabs redirect flow: the WebView navigates away and initAuth
+      // resumes the session when the browser returns.
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
@@ -101,25 +252,12 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     }
 
     cachedAccessToken = credential.accessToken;
-
-    // Register session bridge with backend server using verified ID token
-    try {
-      const idToken = await result.user.getIdToken();
-      await fetch('/api/auth/session', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ accessToken: cachedAccessToken }),
-      });
-    } catch (e) {
-      console.warn('Server session registration failed:', e);
-    }
+    await registerServerSession(cachedAccessToken);
 
     return { user: result.user, accessToken: cachedAccessToken };
   } catch (error: any) {
-    console.error('Sign in error:', error);
+    // Log the error code only: never tokens or account identifiers.
+    console.error('Sign in error:', error?.code || 'unknown');
     throw error;
   } finally {
     isSigningIn = false;
@@ -130,16 +268,19 @@ export const getAccessToken = async (): Promise<string | null> => cachedAccessTo
 
 export const logout = async () => {
   try {
-    const idToken = await auth.currentUser?.getIdToken();
+    const idToken = await getIdToken();
     if (idToken) {
-      await fetch('/api/auth/session', {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
+      await fetch(
+        `${resolveApiUrl('/api/auth/session')}?deviceId=${encodeURIComponent(getDeviceId())}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${idToken}`, 'x-device-id': getDeviceId() },
+        }
+      );
     }
   } catch (e) {
-    console.warn('Server session cleanup failed:', e);
+    console.warn('Server session cleanup skipped:', e instanceof Error ? e.message : 'unreachable');
   }
-  await auth.signOut();
+  await requireAuthInstance().signOut();
   cachedAccessToken = null;
 };
