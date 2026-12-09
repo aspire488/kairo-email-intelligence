@@ -132,7 +132,8 @@ export function parseGmailMessage(raw: any): EmailMessage {
   const snippet = decodeHtmlEntities(raw.snippet || '');
   // Bulk-mail markers the classifier relies on (newsletters, mailing lists, automated mail).
   const signalHeaders: Record<string, string> = {};
-  for (const name of ['List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted']) {
+  // Message-ID / References let replies thread in the recipient's mail app too.
+  for (const name of ['List-Unsubscribe', 'List-Id', 'Precedence', 'Auto-Submitted', 'Message-ID', 'References']) {
     const value = getHeader(name);
     if (value) signalHeaders[name.toLowerCase()] = value;
   }
@@ -405,6 +406,8 @@ export async function createGmailDraft(
     subject: string;
     body: string;
     threadId?: string;
+    inReplyTo?: string;
+    references?: string;
   }
 ): Promise<{ id: string; message: { id: string; threadId: string } }> {
   const raw = createRawEmail(params);
@@ -444,6 +447,8 @@ export async function sendGmailMessage(
     subject: string;
     body: string;
     threadId?: string;
+    inReplyTo?: string;
+    references?: string;
   }
 ): Promise<{ id: string; threadId: string }> {
   const raw = createRawEmail(params);

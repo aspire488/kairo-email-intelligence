@@ -71,7 +71,7 @@ import { MobileMoreHubView } from './views/MobileMoreHubView.tsx';
 import { ConfirmationModal } from './components/ConfirmationModal.tsx';
 import { WelcomeScreen } from './components/WelcomeScreen.tsx';
 import { ThreadDetailModal } from './components/ThreadDetailModal.tsx';
-import { ReplyComposerModal } from './components/ReplyComposerModal.tsx';
+import { ReplyComposerModal, type ReplyHeaders } from './components/ReplyComposerModal.tsx';
 import { ClassificationCorrectionModal } from './components/ClassificationCorrectionModal.tsx';
 import { FirstRunModal } from './components/FirstRunModal.tsx';
 import { UsabilityTestingModule } from './components/UsabilityTestingModule.tsx';
@@ -92,7 +92,7 @@ import {
 import { initializeNotificationChannels, dispatchNotification } from './lib/notifications.ts';
 
 // Icons
-import { ArrowsClockwise, CheckCircle, DeviceMobile, List, WarningCircle, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, CheckCircle, DeviceMobile, List, Moon, Sun, WarningCircle, X } from '@phosphor-icons/react';
 import { Sidebar, buildNavModel } from './components/Sidebar.tsx';
 import { buildMailboxProfile } from './lib/mailboxProfile.ts';
 import { StatusChip, ConnectionState } from './components/StatusChip.tsx';
@@ -423,7 +423,10 @@ export default function App() {
         const unclassifiedForAI: EmailMessage[] = [];
 
         const classifiedEmails = fetchedEmails.map((email) => {
-          if (cache[email.id] && cache[email.id].source !== 'deterministic') {
+          // Keep only AI results and the user's own per-message corrections; rule results are recomputed
+          // (older builds cached sender-wide rule results as user_override, which this also heals).
+          const cached = cache[email.id];
+          if (cached && (cached.source === 'gemini' || (cached.source === 'user_override' && cached.reason?.startsWith('User corrected')))) {
             return { ...email, classification: cache[email.id] };
           }
 
@@ -803,12 +806,13 @@ export default function App() {
     to: string,
     subject: string,
     body: string,
-    threadId: string
+    threadId: string,
+    replyTo?: ReplyHeaders
   ) => {
     if (!token || !syncState.isOnline || offlineSavedAt !== null) {
       throw new Error('Not connected to Gmail: the draft was not created.');
     }
-    await createGmailDraft(token, { to, subject, body, threadId });
+    await createGmailDraft(token, { to, subject, body, threadId, ...replyTo });
     recordLog({
       actionType: 'DRAFT_CREATED',
       description: `Created draft in Gmail to ${to}: "${subject}"`,
@@ -821,7 +825,8 @@ export default function App() {
     to: string,
     subject: string,
     body: string,
-    threadId: string
+    threadId: string,
+    replyTo?: ReplyHeaders
   ) => {
     if (!token || !syncState.isOnline || offlineSavedAt !== null) {
       throw new Error('Not connected to Gmail: the message was not sent.');
@@ -843,7 +848,7 @@ export default function App() {
         onConfirm: async () => {
           setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
           try {
-            await sendGmailMessage(token, { to, subject, body, threadId });
+            await sendGmailMessage(token, { to, subject, body, threadId, ...replyTo });
             recordLog({
               actionType: 'MESSAGE_SENT',
               description: `Sent email via Gmail to ${to}: "${subject}"`,
@@ -904,16 +909,12 @@ export default function App() {
         new Set([...newPrefs.neverArchiveSenders, targetEmail.fromAddress.toLowerCase()])
       );
     }
-    newPrefs.senderCategoryOverrides = {
-      ...newPrefs.senderCategoryOverrides,
-      [targetEmail.fromAddress.toLowerCase()]: newCategory,
-    };
     setPreferences(newPrefs);
     saveUserPreferences(newPrefs);
 
     const log = recordAuditLog({
       actionType: 'CLASSIFICATION_CORRECTED',
-      description: `User corrected "${targetEmail.subject}" to ${newCategory} (P${newPriority}) and trained preferences`,
+      description: `User corrected "${targetEmail.subject}" to ${newCategory} (P${newPriority}) and updated sender rules only where you asked`,
       messageId: emailId,
       status: 'executed',
     });
@@ -1037,6 +1038,14 @@ export default function App() {
               messagesTotal={gmailProfile ? gmailProfile.messagesTotal : null}
               offlineSavedAt={offlineSavedAt}
             />
+            <button
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--color-text-secondary)] transition-colors duration-300 hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
+            >
+              {theme === 'dark' ? <Sun className="h-5 w-5" aria-hidden /> : <Moon className="h-5 w-5" aria-hidden />}
+            </button>
             <button
               onClick={() => setShowDevicesModal(true)}
               aria-label="Manage devices"

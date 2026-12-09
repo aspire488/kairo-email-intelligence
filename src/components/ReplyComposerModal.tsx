@@ -4,12 +4,14 @@ import { EmailMessage } from '../types/index.ts';
 import { apiJson } from '../lib/api.ts';
 import { DialogFrame } from './DialogFrame.tsx';
 
+export type ReplyHeaders = { inReplyTo: string; references: string };
+
 interface ReplyComposerModalProps {
   email: EmailMessage | null;
   isOpen: boolean;
   onClose: () => void;
-  onCreateDraft: (to: string, subject: string, body: string, threadId: string) => Promise<void>;
-  onSendMessage: (to: string, subject: string, body: string, threadId: string) => Promise<void>;
+  onCreateDraft: (to: string, subject: string, body: string, threadId: string, replyTo?: ReplyHeaders) => Promise<void>;
+  onSendMessage: (to: string, subject: string, body: string, threadId: string, replyTo?: ReplyHeaders) => Promise<void>;
 }
 
 // The body owns the hooks and is keyed by message, so state resets per email and
@@ -23,7 +25,11 @@ const ReplyComposerBody: React.FC<Omit<ReplyComposerModalProps, 'isOpen' | 'emai
   onCreateDraft,
   onSendMessage,
 }) => {
-  const replySubject = email.subject.startsWith('Re:') ? email.subject : `Re: ${email.subject}`;
+  const messageId = email.headers?.['message-id'];
+  const replyHeaders: ReplyHeaders | undefined = messageId
+    ? { inReplyTo: messageId, references: [email.headers?.['references'], messageId].filter(Boolean).join(' ') }
+    : undefined;
+  const replySubject = /^re:/i.test(email.subject.trim()) ? email.subject : `Re: ${email.subject}`;
   const defaultTo = email.fromAddress;
 
   const [to] = useState<string>(defaultTo);
@@ -67,7 +73,7 @@ const ReplyComposerBody: React.FC<Omit<ReplyComposerModalProps, 'isOpen' | 'emai
     if (!body.trim()) return;
     setIsSubmitting(true);
     try {
-      await onCreateDraft(to, subject, body, email.threadId);
+      await onCreateDraft(to, subject, body, email.threadId, replyHeaders);
       setStatusMessage('Draft created in Gmail.');
       setTimeout(() => onClose(), 1200);
     } catch (err: any) {
@@ -81,7 +87,7 @@ const ReplyComposerBody: React.FC<Omit<ReplyComposerModalProps, 'isOpen' | 'emai
     if (!body.trim()) return;
     setIsSubmitting(true);
     try {
-      await onSendMessage(to, subject, body, email.threadId);
+      await onSendMessage(to, subject, body, email.threadId, replyHeaders);
       setStatusMessage('Message sent via Gmail.');
       setTimeout(() => onClose(), 1200);
     } catch (err: any) {

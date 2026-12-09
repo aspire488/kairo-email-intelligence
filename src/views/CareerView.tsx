@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowBendUpLeft, ArrowSquareOut, Briefcase, CaretRight, WarningCircle } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
 import { EmptyState } from '../components/EmptyState.tsx';
+import { isAutomatedSender } from '../lib/mailboxProfile.ts';
 
 interface CareerViewProps {
   emails: EmailMessage[];
@@ -89,7 +90,7 @@ export const CareerView: React.FC<CareerViewProps> = ({
                     day: 'numeric',
                   })}
                 </span>
-                <button
+                {!isAutomatedSender(email) && <button
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenReply(email);
@@ -98,7 +99,7 @@ export const CareerView: React.FC<CareerViewProps> = ({
                 >
                   <ArrowBendUpLeft className="w-3.5 h-3.5" />
                   <span>Draft reply</span>
-                </button>
+                </button>}
               </div>
             </div>
           ))

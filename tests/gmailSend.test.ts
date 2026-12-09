@@ -56,3 +56,15 @@ describe('ensureKairoLabels partial failure', () => {
     expect((await ensureKairoLabels('tok')).failures).toEqual([]);
   });
 });
+
+describe('reply threading', () => {
+  const decode = (raw: string) => Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  it('adds In-Reply-To and References so replies thread for the recipient', () => {
+    const text = decode(createRawEmail({ to: 'a@example.com', subject: 'Re: hi', body: 'ok', inReplyTo: '<m1@example.com>', references: '<m0@example.com> <m1@example.com>' }));
+    expect(text).toContain('In-Reply-To: <m1@example.com>');
+    expect(text).toContain('References: <m0@example.com> <m1@example.com>');
+  });
+  it('rejects header injection through the reply headers', () => {
+    expect(() => createRawEmail({ to: 'a@example.com', subject: 's', body: 'b', inReplyTo: '<m1>\r\nBcc: x@evil.test' })).toThrow();
+  });
+});

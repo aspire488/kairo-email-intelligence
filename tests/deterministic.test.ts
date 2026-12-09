@@ -105,14 +105,14 @@ describe('deterministicClassify — priority model', () => {
         autoLabelCritical: true,
         autoLabelOSS: true,
         requireApprovalForArchiving: true,
-        alwaysPrioritizeSenders: [],
+        alwaysPrioritizeSenders: ['deals@shop.example'],
         neverArchiveSenders: [],
-        senderCategoryOverrides: { 'deals@shop.example': 'IMPORTANT' },
+        senderCategoryOverrides: {},
       }
     );
     expect(result?.category).toBe('IMPORTANT');
-    expect(result?.source).toBe('user_override');
-    expect(result?.confidence).toBe(1);
+    expect(result?.source).toBe('deterministic');
+    expect(result?.priority).toBe(1);
   });
 
   it('is deterministic across repeated runs', () => {

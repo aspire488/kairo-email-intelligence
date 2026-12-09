@@ -187,11 +187,11 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
                   {email.fromName}
                 </div>
 
-                <div className="flex-1 min-w-0 pr-4">
+                <div className="flex-1 min-w-0 pr-4 truncate">
                   <span className="font-medium text-[var(--color-text-primary)]">
                     {email.subject}
                   </span>
-                  <span className="text-[var(--color-text-secondary)] ml-2 text-xs truncate">
+                  <span className="text-[var(--color-text-secondary)] ml-2 text-xs">
                     — {email.snippet}
                   </span>
                 </div>

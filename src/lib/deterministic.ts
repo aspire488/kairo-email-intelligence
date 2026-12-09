@@ -43,19 +43,7 @@ export function deterministicClassify(
   const body = (email.bodyText || '').toLowerCase();
   const fullText = `${subject} ${email.snippet} ${body}`;
 
-  // Check user preference overrides first
-  if (preferences?.senderCategoryOverrides?.[email.fromAddress]) {
-    const cat = preferences.senderCategoryOverrides[email.fromAddress];
-    return {
-      category: cat,
-      priority: cat === 'CRITICAL' ? 0 : cat === 'IMPORTANT' ? 1 : 3,
-      confidence: 1.0,
-      reason: `User defined preference for sender ${email.fromAddress}`,
-      suggested_label: `KAIRO/${cat}`,
-      source: 'user_override',
-    };
-  }
-
+  // Sender rules the user set explicitly in Settings or the correction dialog.
   if (preferences?.alwaysPrioritizeSenders?.some((s) => email.fromAddress.toLowerCase().includes(s.toLowerCase()))) {
     return {
       category: 'IMPORTANT',
@@ -65,7 +53,8 @@ export function deterministicClassify(
       confidence: 0.99,
       reason: `Sender ${email.fromAddress} is marked as Always Prioritized`,
       suggested_label: 'KAIRO/IMPORTANT',
-      source: 'user_override',
+      // A rule, not a per-message correction: recomputed on every sync so removing the sender takes effect.
+      source: 'deterministic',
     };
   }
 

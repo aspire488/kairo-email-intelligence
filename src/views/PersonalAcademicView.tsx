@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowBendUpLeft, ArrowSquareOut, GraduationCap, UserCheck, WarningCircle } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
 import { EmptyState } from '../components/EmptyState.tsx';
+import { isAutomatedSender } from '../lib/mailboxProfile.ts';
 
 interface PersonalAcademicViewProps {
   emails: EmailMessage[];
@@ -113,7 +114,7 @@ export const PersonalAcademicView: React.FC<PersonalAcademicViewProps> = ({
                     day: 'numeric',
                   })}
                 </span>
-                <button
+                {!isAutomatedSender(email) && <button
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenReply(email);
@@ -122,7 +123,7 @@ export const PersonalAcademicView: React.FC<PersonalAcademicViewProps> = ({
                 >
                   <ArrowBendUpLeft className="w-3.5 h-3.5" />
                   <span>Draft reply</span>
-                </button>
+                </button>}
               </div>
             </div>
           ))

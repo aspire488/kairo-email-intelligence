@@ -49,3 +49,17 @@ describe('bulk mail ranking (regression: newsletters shown as P1 DIRECT)', () =>
     expect(deterministicClassify(raw(['INBOX'], []))).toBeNull();
   });
 });
+
+describe('one correction never rewrites a whole sender (live regression)', () => {
+  it('ignores leftover hidden sender-category overrides', () => {
+    const ci = {
+      id: 'c1', threadId: 't', labelIds: [], date: '', snippet: 'workflow run', bodyText: 'x',
+      from: 'Joel <notifications@github.com>', fromName: 'Joel', fromAddress: 'notifications@github.com',
+      subject: '[aspire488/Pipo] Run failed: Pipo launch tracker - main (a42a69b)',
+    } as any;
+    const prefs = { senderCategoryOverrides: { 'notifications@github.com': 'OSS' }, alwaysPrioritizeSenders: [], neverArchiveSenders: [] } as any;
+    const r = deterministicClassify(ci, prefs)!;
+    expect(r.priority).toBe(1);
+    expect(r.source).toBe('deterministic');
+  });
+});
