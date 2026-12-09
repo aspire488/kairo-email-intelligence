@@ -78,7 +78,7 @@ export const PriorityInboxView: React.FC<PriorityInboxViewProps> = ({
           <div className="flex items-center gap-2 text-xs font-mono-tech text-[var(--color-text-secondary)]">
             <span>{filteredEmails.length} messages</span>
             <span>·</span>
-            <span>{priorityEmails.filter((e) => e.isUnread).length} unread</span>
+            <span>{filteredEmails.filter((e) => e.isUnread).length} unread</span>
           </div>
         </div>
 

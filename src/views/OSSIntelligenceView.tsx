@@ -137,7 +137,7 @@ export const OSSIntelligenceView: React.FC<OSSIntelligenceViewProps> = ({
 
                   <div className="flex items-center gap-2 text-xs font-mono-tech text-[var(--color-text-secondary)]">
                     <span>
-                      {new Date(item.latestUpdate).toLocaleDateString(undefined, {
+                      {new Date(item.timestamp).toLocaleDateString(undefined, {
                         month: 'short',
                         day: 'numeric',
                         hour: '2-digit',

@@ -16,6 +16,7 @@ interface AiKeyStatus {
 export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => {
   const [status, setStatus] = useState<AiKeyStatus | null>(null);
   const [draft, setDraft] = useState('');
+  const [useOwnKey, setUseOwnKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
@@ -86,6 +87,28 @@ export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => 
         <p className="text-sm text-[var(--color-text-secondary)]">Sign in to set up AI for your account.</p>
       ) : (
         <>
+          {status?.userKey ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--color-text-primary)]">
+              <span>Your Gemini key is saved and works on every device you sign into.</span>
+              <button
+                type="button"
+                onClick={() => void remove()}
+                disabled={busy}
+                className="min-h-11 px-3 text-sm font-medium rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition disabled:opacity-40"
+              >
+                Remove key
+              </button>
+            </div>
+          ) : status?.serverKey && !useOwnKey ? (
+            <button
+              type="button"
+              onClick={() => setUseOwnKey(true)}
+              className="min-h-11 text-sm font-medium underline underline-offset-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition"
+            >
+              Use my own Gemini key instead
+            </button>
+          ) : status ? (
+          <>
           <ol className="text-sm text-[var(--color-text-primary)] space-y-2 list-decimal pl-5 max-w-2xl">
             <li>
               Open <span className="font-medium">aistudio.google.com/apikey</span> and sign in with any Google account.
@@ -111,7 +134,7 @@ export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => 
               spellCheck={false}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={status?.userKey ? 'Paste a new key to replace yours' : 'Paste your Gemini API key'}
+              placeholder="Paste your Gemini API key"
               className="flex-1 min-h-11 px-3 text-sm rounded-md bg-[var(--color-surface-secondary)] border border-[var(--color-border)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]"
             />
             <button
@@ -121,17 +144,14 @@ export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => 
             >
               {busy ? 'Checking with Google…' : 'Save key'}
             </button>
-            {status?.userKey && (
-              <button
-                type="button"
-                onClick={() => void remove()}
-                disabled={busy}
-                className="min-h-11 px-4 text-sm font-medium rounded-md text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition"
-              >
-                Remove
-              </button>
-            )}
           </form>
+
+          <p className="text-xs text-[var(--color-text-secondary)] max-w-2xl">
+            Your key is checked with Google, stored encrypted on the KAIRO server against your account, and never shown again
+            or stored in this browser. Requests use your own Gemini quota. You can remove it at any time.
+          </p>
+          </>
+          ) : null}
 
           {message && (
             <p
@@ -143,10 +163,6 @@ export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => 
             </p>
           )}
 
-          <p className="text-xs text-[var(--color-text-secondary)] max-w-2xl">
-            Your key is checked with Google, stored encrypted on the KAIRO server against your account, and never shown again
-            or stored in this browser. Requests use your own Gemini quota. You can remove it at any time.
-          </p>
         </>
       )}
     </section>

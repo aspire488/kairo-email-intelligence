@@ -144,6 +144,8 @@ export function deterministicClassify(
         prNum = parseInt(issueMatch[3], 10);
       }
     }
+    // Workflow runs carry no PR number but still name the repo as "[owner/repo]".
+    repo ??= subject.match(/\[([\w.-]+\/[\w.-]+)\]/)?.[1] ?? null;
 
     // Determine OSS Action State
     let ossStatus: OSSActionState = 'INFORMATIONAL';
@@ -186,7 +188,7 @@ export function deterministicClassify(
       repository: repo,
       pr_number: prNum,
       confidence: 0.94,
-      reason: `GitHub activity for ${repo || 'repository'} (#${prNum || 'thread'}) - ${ossStatus.replace('_', ' ')}`,
+      reason: `GitHub activity for ${repo || 'a repository'}${prNum ? ` #${prNum}` : ''}: ${ossStatus.replace('_', ' ').toLowerCase()}`,
       suggested_label: suggestedLabel,
       source: 'deterministic',
       ossStatus,
