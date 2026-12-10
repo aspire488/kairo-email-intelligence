@@ -333,6 +333,18 @@ export async function modifyGmailMessageLabels(
   }
 }
 
+/** Same label change on up to 1000 messages in one request (Gmail's batchModify limit). */
+export async function batchModifyGmailMessages(accessToken: string, ids: string[], addLabelIds: string[], removeLabelIds: string[] = []): Promise<void> {
+  for (let i = 0; i < ids.length; i += 1000) {
+    const res = await fetch(`${GMAIL_BASE_URL}/messages/batchModify`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: ids.slice(i, i + 1000), addLabelIds, removeLabelIds }),
+    });
+    if (!res.ok) throw new Error(`Gmail API error (${res.status}): could not update labels`);
+  }
+}
+
 /**
  * Safely archives a message by removing the 'INBOX' label.
  * NEVER deletes messages!

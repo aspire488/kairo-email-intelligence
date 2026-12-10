@@ -8,6 +8,7 @@ interface SettingsViewProps {
   preferences: UserPreferences;
   onUpdatePreferences: (prefs: UserPreferences) => void;
   onProvisionLabels: () => Promise<void>;
+  onSortIntoLabels: () => void;
   isProvisioningLabels: boolean;
   userEmail: string | null;
   onSignOut: () => void;
@@ -20,6 +21,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   preferences,
   onUpdatePreferences,
   onProvisionLabels,
+  onSortIntoLabels,
   isProvisioningLabels,
   userEmail,
   onSignOut,
@@ -302,13 +304,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </p>
           </div>
 
-          <button
-            onClick={onProvisionLabels}
-            disabled={isProvisioningLabels}
-            className="px-3.5 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 disabled:opacity-50 rounded-md"
-          >
-            {isProvisioningLabels ? 'Provisioning...' : 'Provision Labels'}
-          </button>
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button
+              onClick={onProvisionLabels}
+              disabled={isProvisioningLabels}
+              className="px-3.5 py-1.5 text-xs border border-[var(--color-border)] text-[var(--color-text-primary)] font-medium hover:bg-[var(--color-surface-hover)] disabled:opacity-50 rounded-md"
+            >
+              {isProvisioningLabels ? 'Working...' : 'Create labels'}
+            </button>
+            <button
+              onClick={onSortIntoLabels}
+              disabled={isProvisioningLabels}
+              className="px-3.5 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 disabled:opacity-50 rounded-md"
+            >
+              Sort mail into labels
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono-tech text-xs text-[var(--color-text-secondary)]">

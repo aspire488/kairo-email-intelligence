@@ -17,6 +17,7 @@ import {
   ensureKairoLabels,
   archiveGmailMessage,
   modifyGmailMessageLabels,
+  batchModifyGmailMessages,
   createGmailDraft,
   sendGmailMessage,
 } from './lib/gmail.ts';
@@ -670,6 +671,78 @@ export default function App() {
     }
   };
 
+  // Files every synced message under the KAIRO label its sorting suggests. Adds labels only: inbox, read state and other labels stay.
+  const handleSortIntoLabels = () => {
+    const plan = new Map<string, EmailMessage[]>();
+    for (const e of emails) {
+      const name = e.classification?.suggested_label;
+      if (name && (KAIRO_STANDARD_LABELS as readonly string[]).includes(name)) plan.set(name, [...(plan.get(name) ?? []), e]);
+    }
+    if (plan.size === 0) {
+      notify('Nothing to sort yet: sync your mail first.', 'warn');
+      return;
+    }
+    const total = [...plan.values()].reduce((n, list) => n + list.length, 0);
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Sort mail into KAIRO labels',
+      description: `Add a KAIRO label to ${total} synced message${total === 1 ? '' : 's'}. Nothing is archived, moved or deleted; you can remove a label in Gmail at any time.`,
+      details: [...plan].map(([name, list]) => `${name}: ${list.length}`),
+      isDestructive: false,
+      actionLabel: preferences.dryRunMode ? 'Dry run (no changes)' : 'Add labels in Gmail',
+      onConfirm: async () => {
+        setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
+        if (preferences.dryRunMode) {
+          recordLog({ actionType: 'LABEL_APPLIED', description: `[DRY-RUN] Would label ${total} messages into ${plan.size} KAIRO labels (Gmail unchanged)`, status: 'preview' });
+          notify(`Dry run: ${total} messages were not labelled. Turn off dry run in Settings to label them in Gmail.`, 'warn');
+          return;
+        }
+        if (isActionBlocked() || !token) return;
+        setIsProvisioningLabels(true);
+        try {
+          const { labels } = await ensureKairoLabels(token);
+          let applied = 0;
+          const failed: string[] = [];
+          const added = new Map<string, string>(); // message id -> label id
+          for (const [name, list] of plan) {
+            const labelId = labels[name];
+            const ids = list.filter((e) => labelId && !e.labelIds?.includes(labelId)).map((e) => e.id);
+            if (!labelId) {
+              failed.push(name);
+              continue;
+            }
+            if (ids.length === 0) continue;
+            try {
+              await batchModifyGmailMessages(token, ids, [labelId]);
+              applied += ids.length;
+              ids.forEach((id) => added.set(id, labelId));
+            } catch {
+              failed.push(name);
+            }
+          }
+          setEmails((prev) => prev.map((e) => (added.has(e.id) ? { ...e, labelIds: [...(e.labelIds ?? []), added.get(e.id)!] } : e)));
+          recordLog({
+            actionType: 'LABEL_APPLIED',
+            description: `Labelled ${applied} messages into KAIRO labels in Gmail${failed.length ? `; failed: ${failed.join(', ')}` : ''}`,
+            status: 'executed',
+          });
+          notify(
+            failed.length
+              ? `Labelled ${applied} messages. Could not label: ${failed.join(', ')}.`
+              : applied
+              ? `Labelled ${applied} messages in Gmail.`
+              : 'Every synced message already has its KAIRO label.',
+            failed.length ? 'error' : undefined
+          );
+        } catch (err) {
+          notify(`Sorting into labels failed: ${errText(err)}`, 'error');
+        } finally {
+          setIsProvisioningLabels(false);
+        }
+      },
+    });
+  };
+
   const archiveDryRunNotice = (count: number) =>
     notify(`Dry run: not archived. ${count} message${count === 1 ? '' : 's'} left untouched in Gmail. Turn off dry-run in Settings to archive for real.`, 'warn');
 
@@ -1257,6 +1330,7 @@ export default function App() {
                   saveUserPreferences(newPrefs);
                 }}
                 onProvisionLabels={handleProvisionLabels}
+                onSortIntoLabels={handleSortIntoLabels}
                 isProvisioningLabels={isProvisioningLabels}
                 userEmail={user?.email || null}
                 onSignOut={handleSignOut}

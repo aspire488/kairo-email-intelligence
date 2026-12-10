@@ -31,7 +31,9 @@ export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => 
     setBusy(true);
     setMessage(null);
     try {
-      const next = await apiJson<Partial<AiKeyStatus>>('/api/ai/key', { method: 'PUT', body: JSON.stringify({ apiKey: draft.trim() }) });
+      // A pasted .env line, quotes or line breaks around the key are dropped.
+      const apiKey = draft.match(/AIza[0-9A-Za-z_-]{35}/)?.[0] ?? draft.trim();
+      const next = await apiJson<Partial<AiKeyStatus>>('/api/ai/key', { method: 'PUT', body: JSON.stringify({ apiKey }) });
       setStatus((s) => ({ userKey: false, serverKey: false, available: false, ...s, ...next }));
       setDraft('');
       setMessage({ tone: 'ok', text: 'Key saved. AI features are on for your account on every device.' });

@@ -466,7 +466,9 @@ apiRouter.get('/ai/key', requireAuth, async (req: Request, res: Response) => {
 // Save the caller's own Gemini key after confirming with Google that it works.
 apiRouter.put('/ai/key', authLimiter, requireAuth, async (req: Request, res: Response) => {
   try {
-    const apiKey = requireString(req.body?.apiKey, 'apiKey', 200).trim();
+    const raw = requireString(req.body?.apiKey, 'apiKey', 400);
+    // Accept a pasted `GEMINI_API_KEY=...` line or quoted key: keep only the Google key itself.
+    const apiKey = raw.match(/AIza[0-9A-Za-z_-]{35}/)?.[0] ?? raw.trim();
     if (!(await validateGeminiKey(apiKey))) {
       throw new ApiError(400, 'invalid_ai_key', 'Google did not accept this key. Check that you copied the whole key from Google AI Studio.');
     }
