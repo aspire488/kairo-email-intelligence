@@ -23,7 +23,7 @@ Results on 2026-12-09:
 | Command | Result |
 |---|---|
 | `npx tsc --noEmit` | clean |
-| `npm test` (vitest) | 17 files, 148 tests pass |
+| `npm test` (vitest) | 160 tests pass (count as of 2026-12-10) |
 | `npm run build` | passes |
 | `npx playwright test` | 11 passed, 1 skipped |
 | `npm audit --omit=dev` | 0 vulnerabilities |
@@ -47,13 +47,9 @@ cd android
 ./gradlew assembleDebug
 ```
 
-A debug APK was built locally: `app-debug.apk`, 4,652,997 bytes, sha256 `5862fd3bd83939e39d9fb70d28c97fbd5ad88f79306d8436839bf91cfbc97407`. It was not run on a phone.
+A debug APK was built locally: `app-debug.apk`, 8,603,160 bytes, sha256 `19608b3ed4b5fdd9e845da81d1d989777fa36bcbd05c4f94ab06908f9451b288` (build of 2026-12-10). It was installed and tested on a real Samsung Galaxy S23: native Google sign-in, Gmail sync from the live server, Priority, Career, All mail, Chat, and sending a confirmed reply.
 
-Native builds need `VITE_API_BASE_URL` to point to a deployed HTTPS KAIRO server. Google sign-in in the Android WebView uses `signInWithRedirect`, which Google may block.
-
-## iOS
-
-Unsupported here. It needs macOS and Xcode.
+Native builds need `VITE_API_BASE_URL` to point to a deployed HTTPS KAIRO server.
 
 ## Live test (manual)
 
@@ -68,6 +64,5 @@ Prerequisite: the Gmail API must be enabled in the Google Cloud project.
 ## Not tested
 
 - Archive, label and send actions against a real mailbox.
-- Android on a physical device or emulator.
-- iOS.
+- Android staying signed in for more than an hour. It is deployed but not yet observed over time.
 - The Agensi email find, verify and company enrichment adapters. They return "unavailable".

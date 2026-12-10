@@ -17,14 +17,26 @@ Turn inbox noise into a clear picture of what needs your attention.
 <img src="https://img.shields.io/badge/TypeScript-20222B?style=flat-square&logo=typescript&logoColor=F5F0E8" alt="TypeScript"/>
 </p>
 
-<a href="https://kairo-email-intelligence.vercel.app"><strong>Open KAIRO</strong></a> · <a href="https://www.agensi.io/skills/kairo-email-intelligence"><strong>Get the Agensi skill</strong></a> · <a href="#why-kairo">Why KAIRO</a> · <a href="#capabilities">Capabilities</a> · <a href="#architecture">Architecture</a> · <a href="#security">Security</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
+<a href="https://kairo-email-intelligence.vercel.app"><strong>Open KAIRO</strong></a> · <a href="https://github.com/aspire488/kairo-email-intelligence/releases/latest"><strong>Download for Android</strong></a> · <a href="https://www.agensi.io/skills/kairo-email-intelligence"><strong>Get the Agensi skill</strong></a> · <a href="#why-kairo">Why KAIRO</a> · <a href="#capabilities">Capabilities</a> · <a href="#architecture">Architecture</a> · <a href="#security">Security</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
 <img src="https://capsule-render.vercel.app/api?type=rect&color=E65038&height=3&section=header" width="100%" alt=""/>
+
+<br/>
+<a href="https://kairo-email-intelligence.vercel.app">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.jpg">
+  <img src="docs/assets/overview-light.jpg" width="100%" alt="KAIRO overview on a real inbox: 92 messages reviewed, 6 critical, 17 important, 18 needing action, with the priority list and what the inbox is about. Message details are blurred for privacy."/>
+</picture>
+</a>
+<sub>The overview on a real inbox. Senders and subjects are blurred for privacy.</sub>
 
 </div>
 
 ## Try it
 
 **Live:** https://kairo-email-intelligence.vercel.app. Sign in with Google and allow Gmail access.
+
+**Android:** download the APK from the [latest release](https://github.com/aspire488/kairo-email-intelligence/releases/latest).
 
 - Works in any desktop or phone browser, and installs as an app: Chrome or Edge **Install KAIRO**, Android **Add to Home screen**, iPhone Safari **Share → Add to Home Screen**.
 - KAIRO is awaiting Google's OAuth verification, so Google shows an "unverified app" warning and access is limited to invited test users for now.
@@ -129,10 +141,9 @@ flowchart TD
 |:--|:--|
 | Web | Primary workspace |
 | Desktop | Removed. Desktop users install the web app from their browser |
-| Android | Capacitor client scaffolding |
-| iOS | Capacitor project scaffolding |
+| Android | Native Capacitor app (`ai.kairo.app`). A debug APK was built locally and tested on a Samsung Galaxy S23. Not on the Play Store |
 
-Native packaging and real-device verification are separate release gates; platform scaffolding does not mean installers or store-ready builds exist.
+The web app is live at https://kairo-email-intelligence.vercel.app (Vercel, deployed from `main`, storage in Turso). iPhone users use the web app in Safari. Publishing the Android app needs a release signing key and its SHA-1 added in Firebase.
 
 ## Security
 
@@ -233,8 +244,8 @@ npm run lint
 | Classification | Deterministic classifier + Gemini service |
 | Inbox chat | Gemini chat service and chat workspace |
 | OSS intelligence | Dedicated OSS intelligence view |
-| Mobile | Capacitor project scaffolding |
-| Release | Native packaging, device validation, and full security review remain release gates |
+| Mobile | Android debug APK tested on a real phone: sign-in, sync, Priority, Career, All mail, Chat, and a confirmed send |
+| Release | Google OAuth verification is not yet submitted, so only listed test users can sign in and Google shows an "unverified app" warning. Android is not on the Play Store. Staying signed in for more than an hour on Android is deployed but its long-run behaviour has not been observed |
 
 ## Contributing
 

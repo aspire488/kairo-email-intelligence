@@ -34,7 +34,7 @@ Gmail send is implemented in the shared module. It is never triggered automatica
 
 ## Mobile
 
-- Capacitor 8, native project in `android/`. An iOS project (`ios/`): not verified in this repository.
+- Capacitor 8, native project in `android/`. There is no native iOS app; iPhone users use the web app.
 - Status: Partially implemented (see APP_PLATFORM_STATUS.md).
 
 ## Agent skill

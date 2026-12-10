@@ -21,6 +21,8 @@ Source: `.env.example`. Copy it with `cp .env.example .env` for local use. `.env
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | Turso (libSQL) database URL and token. When set, replaces the local file. Required on Vercel | Vercel |
 | `KAIRO_DB_PATH` | SQLite file path. Default `./.data/kairo.db`. Must be on a persistent volume | Yes in production |
 | `KAIRO_DATA_KEY` | 64 hex characters (32 bytes) for encrypting Gmail tokens at rest | Recommended |
+| `GOOGLE_OAUTH_CLIENT_ID` | The "Web client (auto created by Google Service)" OAuth client ID from Google Cloud Credentials. Not secret. Lets the native Android app stay signed in (refresh tokens). Without it and the secret, Android users re-sign in about hourly | No |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | That client's secret. Secret. Google shows it only once; if lost, add a new one with "Add secret" | No |
 | `KAIRO_ALLOWED_ORIGINS` | Extra comma-separated origins allowed to call `/api` | No |
 
 Generate `KAIRO_DATA_KEY`:
@@ -50,7 +52,7 @@ NODE_ENV=production npm start
 Vercel functions have no persistent disk, so storage lives in Turso. `api/index.ts` serves `/api/*`; `vercel.json` serves `dist/` and the SPA fallback.
 
 1. Create a Turso database; copy its URL and an auth token.
-2. In Vercel project settings, set: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `KAIRO_DATA_KEY`, `FIREBASE_PROJECT_ID`, `GEMINI_API_KEY`, `NODE_ENV=production`, `APP_URL`, and all `VITE_FIREBASE_*` values (build time).
+2. In Vercel project settings, set: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `KAIRO_DATA_KEY`, `FIREBASE_PROJECT_ID`, `GEMINI_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `NODE_ENV=production`, `APP_URL`, and all `VITE_FIREBASE_*` values (build time).
 3. `KAIRO_DATA_KEY` must be a stable 32-byte value (64 hex chars or base64). Never rotate it casually and never leave it unset on Vercel: without it, tokens and saved Gemini keys live in per-instance memory and vanish on cold starts.
 4. Add the Vercel domain to Firebase Authentication authorized domains.
 

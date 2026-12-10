@@ -43,7 +43,6 @@ Columns: **Implemented** (code exists), **Tested** (automated test covers it), *
 | Demo mode | No | No | No | `isDemoMode` is hardcoded `false`. Demo toggle and usability-environment toggle are no-ops. `DEMO_EMAILS` is unused. |
 | Desktop | Removed | Not applicable | Not applicable | The Tauri desktop app was dropped after this audit. Its findings no longer apply. |
 | Android (Capacitor) | Yes | Not verified | Not verified | `allowBackup=false`, cleartext disabled. Capacitor Preferences is described as secure but is not Keystore-encrypted. |
-| iOS | Scaffolding only | No | No | Cannot be built on Windows. |
 | Agensi skill | No | No | No | Did not exist. |
 
 ## Security findings (original)
@@ -78,4 +77,3 @@ Verified OK (by code review):
 1. Restrict or rotate the Firebase web API key (P0).
 2. Complete Google OAuth consent-screen verification for the restricted scope `gmail.modify` before public launch.
 3. Provide a Gemini API key and Firebase project config for live runs.
-4. Provide macOS for iOS builds.

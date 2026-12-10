@@ -8,7 +8,7 @@ This branch covers two products with separate verdicts: the KAIRO app, and the A
 
 - KAIRO web app: deployed over HTTPS at https://kairo-email-intelligence.vercel.app (Vercel + Turso), verified with the owner's Gmail: sign-in, sync, triage, chat and light/dark. Ready for the owner and invited testers. Not ready for the general public until Google OAuth verification for `gmail.modify` is granted (until then Google shows an unverified-app warning and caps users at 100 test users).
 - Installable web app (PWA): manifest and icons ship with the site; desktop and phone installs from the browser are not yet verified on a device.
-- KAIRO Android, iOS: not release-ready. Neither is verified. The Tauri desktop app was removed.
+- KAIRO Android: a debug APK was tested on a real Samsung Galaxy S23. It is not on the Play Store. iOS was dropped; iPhone users use the web app in Safari. The Tauri desktop app was removed.
 - Agensi skill: the package is ready for submission review. The optional Agensi integrations are pending schema verification. It has not been uploaded.
 
 ## Condition at the start
@@ -70,9 +70,9 @@ See [TESTING.md](TESTING.md) for commands.
 See [APP_PLATFORM_STATUS.md](APP_PLATFORM_STATUS.md). In short:
 
 - Web: built and live-tested.
-- Android: debug APK built locally, not run on a phone.
+- Android: debug APK built locally and tested on a real Samsung Galaxy S23.
 - Desktop: removed. Desktop users install the web app from their browser.
-- iOS: unsupported here.
+- iOS: dropped. iPhone users use the web app in Safari.
 
 ## Agensi skill
 
@@ -83,9 +83,8 @@ See [APP_PLATFORM_STATUS.md](APP_PLATFORM_STATUS.md). In short:
 
 ## Remaining blockers
 
-1. Deploy the server to an HTTPS host. This needs owner approval.
-2. Complete Google OAuth app verification for the `gmail.modify` scope before public users.
-3. Restrict or rotate the old Firebase web key in Google Cloud. The owner must do this. We did not.
-4. Add native Android sign-in (native Google sign-in plugin, SHA-1 registered in Firebase).
-5. Build and test iOS on a Mac.
-6. Verify the Agensi tool schemas with Agensi.
+1. Google OAuth verification for `gmail.modify` is not yet submitted. Until then only listed test users can sign in and Google shows an "unverified app" warning.
+2. Android is not on the Play Store. That needs a release signing key and its SHA-1 added in Firebase.
+3. The old Firebase browser key in git history (Google Cloud project "project kio") still needs restricting or deleting. The owner must do this.
+4. Staying signed in for more than an hour on Android is implemented and deployed, but its long-run behaviour has not yet been observed.
+5. Verify the Agensi tool schemas with Agensi.

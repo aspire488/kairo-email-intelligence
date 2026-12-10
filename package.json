@@ -16,7 +16,6 @@
     "test:e2e": "playwright test",
     "cap:sync:android": "npm run build && cap sync android",
     "build:android": "bash scripts/build-android.sh",
-    "build:ios": "bash scripts/build-ios.sh",
     "check:auth": "node scripts/check-auth-config.mjs",
     "validate:agensi": "node scripts/validate-agensi.mjs",
     "package:agensi": "node scripts/package-agensi.mjs",

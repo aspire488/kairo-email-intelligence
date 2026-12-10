@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (close-out, 2026-12-10)
+- Auto sync: on open, on returning after 2 or more minutes away, and every 5 minutes while on screen. The manual Sync buttons are gone; a passive "Syncing" indicator shows instead.
+- Automatic Gmail labels: after each sync every message gets its suggested `KAIRO/*` label through Gmail `batchModify`. It only adds labels. Nothing is archived or removed. Each run is logged in the Activity log.
+- Native Android sign-in stays signed in. The server exchanges the Android server auth code for a Google refresh token, stores it encrypted (AES-256-GCM with `KAIRO_DATA_KEY`) in Turso, and renews Gmail access tokens itself. Sessions last 30 days with a refresh token and 59 minutes without. Needs `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` (see DEPLOYMENT.md).
+- Each user can add their own free Gemini key, in the first-run "Turn on AI" step and in Settings, AI (key from https://aistudio.google.com/apikey). It is stored encrypted on the server. The server key remains a fallback. Pasting a whole `GEMINI_API_KEY=...` line works.
+- Sending verified end to end: a confirmed reply was sent through Gmail from a phone and recorded as `MESSAGE_SENT` in the Activity log.
+- Android debug APK (`ai.kairo.app`) tested on a real Samsung Galaxy S23: native Google sign-in, Gmail sync from the live server, Priority, Career, All mail, Chat, and sending a confirmed reply.
+
+### Changed (close-out)
+- Sync is faster. Only new messages are fully downloaded, known ones refresh labels only (`format=minimal`), and mail shows before AI sorting finishes. Cold start was under 25 seconds on the test phone.
+- Your own sent mail (Gmail `SENT` label) is never flagged as needing a reply. Replying to it goes to the original recipients, as Gmail does.
+- 160 automated tests pass and the typecheck is clean.
+
+### Removed (close-out)
+- Dry-run mode: the setting, the first-run checkbox and the badge. Archive, label and send still require confirmation in a dialog.
+- iOS as a native platform: the `ios/` project, `scripts/build-ios.sh` and the `build:ios` npm script. iPhone users use the web app in Safari and can Add to Home Screen.
+
 ### Added (full product pass, branch `feat/kairo-full-product-agensi-launch`)
 - SQLite session and sync store with AES-256-GCM encryption (`KAIRO_DATA_KEY`); memory-only without the key.
 - Per-user Gemini key (Settings, AI), stored encrypted server-side; `GET/PUT/DELETE /api/ai/key`.
