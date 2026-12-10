@@ -13,7 +13,6 @@ interface OverviewViewProps {
   onRefreshBriefing: () => void;
   onSelectEmail: (email: EmailMessage) => void;
   onNavigateTab: (tab: string) => void;
-  dryRunMode: boolean;
   onSync: () => void;
   isSyncing: boolean;
   userName?: string;
@@ -53,7 +52,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onRefreshBriefing,
   onSelectEmail,
   onNavigateTab,
-  dryRunMode,
   onSync,
   isSyncing,
   userName = 'there',
@@ -92,21 +90,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               ? `${emails.length} messages reviewed. Here is what needs you today.`
               : 'Nothing has been reviewed yet.'}
           </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {dryRunMode && (
-            <span className="rounded-md bg-[var(--color-surface-secondary)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
-              Dry run on
-            </span>
-          )}
-          <button
-            onClick={onSync}
-            disabled={isSyncing}
-            className="inline-flex h-10 items-center gap-2 rounded-md bg-[var(--color-text-primary)] px-4 text-sm font-semibold text-[var(--color-canvas)] hover:opacity-90 disabled:opacity-50"
-          >
-            <ArrowsClockwise className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden />
-            <span>{isSyncing ? 'Syncing' : 'Sync'}</span>
-          </button>
         </div>
       </header>
 

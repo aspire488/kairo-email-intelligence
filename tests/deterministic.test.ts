@@ -100,7 +100,6 @@ describe('deterministicClassify — priority model', () => {
     const result = deterministicClassify(
       email({ from: 'deals@shop.example', subject: 'Limited time only: 40% off' }),
       {
-        dryRunMode: true,
         autoArchiveNoise: false,
         autoLabelCritical: true,
         autoLabelOSS: true,

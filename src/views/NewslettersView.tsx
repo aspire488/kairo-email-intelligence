@@ -7,7 +7,6 @@ interface NewslettersViewProps {
   emails: EmailMessage[];
   onSelectEmail: (email: EmailMessage) => void;
   onBatchArchive: (emailIds: string[]) => void;
-  dryRunMode: boolean;
   onSync?: () => void;
   isSyncing?: boolean;
 }
@@ -16,7 +15,6 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
   emails,
   onSelectEmail,
   onBatchArchive,
-  dryRunMode,
   onSync,
   isSyncing,
 }) => {
@@ -66,7 +64,7 @@ export const NewslettersView: React.FC<NewslettersViewProps> = ({
             >
               <Archive className="w-3.5 h-3.5" />
               <span>
-                {dryRunMode ? 'Simulate Archiving' : 'Archive All Filtered'} ({noiseEmails.length})
+                Archive all ({noiseEmails.length})
               </span>
             </button>
           )}

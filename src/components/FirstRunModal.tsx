@@ -8,7 +8,7 @@ interface FirstRunModalProps {
   isOpen: boolean;
   userEmail: string;
   emails: EmailMessage[];
-  onCompleteFirstRun: (createLabels: boolean, enableDryRun: boolean) => Promise<void>;
+  onCompleteFirstRun: (createLabels: boolean) => Promise<void>;
   onDismiss: () => void;
 }
 
@@ -22,7 +22,6 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
   const [step, setStep] = useState<number>(1);
   const [isSettingUp, setIsSettingUp] = useState<boolean>(false);
   const [createStandardLabels, setCreateStandardLabels] = useState<boolean>(true);
-  const [keepDryRun, setKeepDryRun] = useState<boolean>(true);
 
   if (!isOpen) return null;
 
@@ -35,7 +34,7 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
   const handleFinish = async () => {
     setIsSettingUp(true);
     try {
-      await onCompleteFirstRun(createStandardLabels, keepDryRun);
+      await onCompleteFirstRun(createStandardLabels);
       onDismiss();
     } catch (err) {
       console.error(err);
@@ -144,22 +143,6 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
                 </div>
               </label>
 
-              <label className="p-3 bg-[var(--color-surface-secondary)]/40 border border-[var(--color-border)] flex items-start gap-3 cursor-pointer rounded-lg">
-                <input
-                  type="checkbox"
-                  checked={keepDryRun}
-                  onChange={(e) => setKeepDryRun(e.target.checked)}
-                  className="mt-0.5 rounded border-[var(--color-border)] text-[var(--color-forest)] focus:ring-0"
-                />
-                <div className="space-y-0.5">
-                  <span className="font-medium text-[var(--color-text-primary)]">
-                    Activate Dry-Run Mode (Recommended)
-                  </span>
-                  <p className="text-[var(--color-text-secondary)] text-xs leading-relaxed">
-                    Simulates operations in memory without altering your real mailbox until you feel fully confident.
-                  </p>
-                </div>
-              </label>
             </div>
 
             <div className="flex items-center justify-between pt-4 border-t border-[var(--color-border)]">
