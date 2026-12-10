@@ -17,14 +17,26 @@ Turn inbox noise into a clear picture of what needs your attention.
 <img src="https://img.shields.io/badge/TypeScript-20222B?style=flat-square&logo=typescript&logoColor=F5F0E8" alt="TypeScript"/>
 </p>
 
-<a href="https://kairo-email-intelligence.vercel.app"><strong>Open KAIRO</strong></a> · <a href="https://www.agensi.io/skills/kairo-email-intelligence"><strong>Get the Agensi skill</strong></a> · <a href="#why-kairo">Why KAIRO</a> · <a href="#capabilities">Capabilities</a> · <a href="#architecture">Architecture</a> · <a href="#security">Security</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
+<a href="https://kairo-email-intelligence.vercel.app"><strong>Open KAIRO</strong></a> · <a href="https://github.com/aspire488/kairo-email-intelligence/releases/latest"><strong>Download for Android</strong></a> · <a href="https://www.agensi.io/skills/kairo-email-intelligence"><strong>Get the Agensi skill</strong></a> · <a href="#why-kairo">Why KAIRO</a> · <a href="#capabilities">Capabilities</a> · <a href="#architecture">Architecture</a> · <a href="#security">Security</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
 <img src="https://capsule-render.vercel.app/api?type=rect&color=E65038&height=3&section=header" width="100%" alt=""/>
+
+<br/>
+<a href="https://kairo-email-intelligence.vercel.app">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.jpg">
+  <img src="docs/assets/overview-light.jpg" width="100%" alt="KAIRO overview on a real inbox: 92 messages reviewed, 6 critical, 17 important, 18 needing action, with the priority list and what the inbox is about. Message details are blurred for privacy."/>
+</picture>
+</a>
+<sub>The overview on a real inbox. Senders and subjects are blurred for privacy.</sub>
 
 </div>
 
 ## Try it
 
 **Live:** https://kairo-email-intelligence.vercel.app. Sign in with Google and allow Gmail access.
+
+**Android:** download the APK from the [latest release](https://github.com/aspire488/kairo-email-intelligence/releases/latest).
 
 - Works in any desktop or phone browser, and installs as an app: Chrome or Edge **Install KAIRO**, Android **Add to Home screen**, iPhone Safari **Share → Add to Home Screen**.
 - KAIRO is awaiting Google's OAuth verification, so Google shows an "unverified app" warning and access is limited to invited test users for now.
