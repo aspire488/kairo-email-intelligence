@@ -129,10 +129,9 @@ flowchart TD
 |:--|:--|
 | Web | Primary workspace |
 | Desktop | Removed. Desktop users install the web app from their browser |
-| Android | Capacitor client scaffolding |
-| iOS | Capacitor project scaffolding |
+| Android | Native Capacitor app (`ai.kairo.app`). A debug APK was built locally and tested on a Samsung Galaxy S23. Not on the Play Store |
 
-Native packaging and real-device verification are separate release gates; platform scaffolding does not mean installers or store-ready builds exist.
+The web app is live at https://kairo-email-intelligence.vercel.app (Vercel, deployed from `main`, storage in Turso). iPhone users use the web app in Safari. Publishing the Android app needs a release signing key and its SHA-1 added in Firebase.
 
 ## Security
 
@@ -233,8 +232,8 @@ npm run lint
 | Classification | Deterministic classifier + Gemini service |
 | Inbox chat | Gemini chat service and chat workspace |
 | OSS intelligence | Dedicated OSS intelligence view |
-| Mobile | Capacitor project scaffolding |
-| Release | Native packaging, device validation, and full security review remain release gates |
+| Mobile | Android debug APK tested on a real phone: sign-in, sync, Priority, Career, All mail, Chat, and a confirmed send |
+| Release | Google OAuth verification is not yet submitted, so only listed test users can sign in and Google shows an "unverified app" warning. Android is not on the Play Store. Staying signed in for more than an hour on Android is deployed but its long-run behaviour has not been observed |
 
 ## Contributing
 

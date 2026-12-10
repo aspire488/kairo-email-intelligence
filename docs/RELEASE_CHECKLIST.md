@@ -12,7 +12,6 @@ Use one checklist per release. Tick each box only after you have seen the eviden
 - [ ] `KAIRO_DATA_KEY` set (64 hex characters) in the production environment
 - [ ] `KAIRO_DB_PATH` points to a persistent volume
 - [ ] Native Google sign-in verified on devices (Android)
-- [ ] iOS build run on macOS with Xcode
 - [ ] Manual QA pass completed; results recorded in `docs/qa/`
 
 ## B. Agensi skill

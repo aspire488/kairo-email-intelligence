@@ -2,14 +2,13 @@
 
 This page records what is built, tested, and pending for each KAIRO platform. Status key: Implemented / Tested (automated) / Partially implemented / Requires configuration / Unsupported.
 
-Last updated 2026-12-09. See [FINAL_HANDOVER.md](FINAL_HANDOVER.md) for verdicts and [TESTING.md](TESTING.md) for commands.
+Last updated 2026-12-10. See [FINAL_HANDOVER.md](FINAL_HANDOVER.md) for verdicts and [TESTING.md](TESTING.md) for commands.
 
 | Platform | Build script | CI job | Status | Notes |
 |---|---|---|---|---|
 | Web | `npm run build` (`vite build`) | `checks` (push and workflow_dispatch) | Built and live-tested | Live test was read-only on the owner's Gmail. Ready for private or self-hosted use only |
 | Desktop | None | None | Removed | The desktop app was removed. Desktop users install the web app from their browser |
-| Android (Capacitor) | `scripts/build-android.sh` (`gradlew assembleDebug`) | `android` (workflow_dispatch) | Debug APK built locally, not verified on a phone | `app-debug.apk`, 4,652,997 bytes, sha256 `5862fd3bd83939e39d9fb70d28c97fbd5ad88f79306d8436839bf91cfbc97407`. Earlier QA results: `docs/qa/ANDROID-S23-RESULTS.md` |
-| iOS (Capacitor) | `scripts/build-ios.sh` | None | Unsupported here | Requires macOS and Xcode |
+| Android (Capacitor) | `scripts/build-android.sh` (`gradlew assembleDebug`) | `android` (workflow_dispatch) | Debug APK built locally and tested on a real Samsung Galaxy S23 | App id `ai.kairo.app`. Not published to the Play Store. Earlier QA results: `docs/qa/ANDROID-S23-RESULTS.md` |
 | Agensi skill | `npm run package:agensi` | `agensi` | Package built and validated | `npm run validate:agensi` passes. Not uploaded. Optional integrations pending schema verification. See AGENSI_INTEGRATION.md |
 
 Native builds need `VITE_API_BASE_URL` to point to a deployed HTTPS KAIRO server.
@@ -28,15 +27,16 @@ Native builds need `VITE_API_BASE_URL` to point to a deployed HTTPS KAIRO server
 ### Android
 
 - Capacitor 8. The debug build is produced by the Gradle wrapper.
-- A debug APK was built locally. It has not been run on a phone.
+- A debug APK was built locally and tested on a real Samsung Galaxy S23: native Google sign-in, Gmail sync from the live server, Priority, Career, All mail, Chat, and sending a confirmed reply all worked.
+- Not published to the Play Store. That needs a release signing key and its SHA-1 added in Firebase.
 
-### iOS
+### iPhone
 
-- Unsupported in this environment. Building needs macOS with Xcode.
+- No native iOS app. iPhone users use the web app in Safari and can Add to Home Screen.
 
 ### Native sign-in
 
-- Google sign-in in Capacitor: not verified. On Android it uses `signInWithRedirect`, which Google may block in a WebView. Reliable native sign-in needs a native Google sign-in plugin and SHA-1 registration in Firebase (pending).
+- Android uses native Google sign-in. The server keeps the user signed in with a stored refresh token (30 day sessions; 59 minutes without one). Long-run behaviour beyond an hour has not yet been observed.
 
 ### Biometric unlock
 
