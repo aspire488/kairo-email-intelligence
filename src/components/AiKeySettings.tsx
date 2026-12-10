@@ -16,7 +16,6 @@ interface AiKeyStatus {
 export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => {
   const [status, setStatus] = useState<AiKeyStatus | null>(null);
   const [draft, setDraft] = useState('');
-  const [useOwnKey, setUseOwnKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
@@ -31,7 +30,9 @@ export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => 
     setBusy(true);
     setMessage(null);
     try {
-      const next = await apiJson<Partial<AiKeyStatus>>('/api/ai/key', { method: 'PUT', body: JSON.stringify({ apiKey: draft.trim() }) });
+      // A pasted .env line, quotes or line breaks around the key are dropped.
+      const apiKey = draft.match(/AIza[0-9A-Za-z_-]{35}/)?.[0] ?? draft.trim();
+      const next = await apiJson<Partial<AiKeyStatus>>('/api/ai/key', { method: 'PUT', body: JSON.stringify({ apiKey }) });
       setStatus((s) => ({ userKey: false, serverKey: false, available: false, ...s, ...next }));
       setDraft('');
       setMessage({ tone: 'ok', text: 'Key saved. AI features are on for your account on every device.' });
@@ -61,7 +62,7 @@ export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => 
     : status.userKey
     ? 'On, using your own Gemini key'
     : status.serverKey
-    ? 'On, provided by this KAIRO server'
+    ? "On for now, using KAIRO's shared key"
     : 'Off. Add your free key below to turn on AI chat, briefings and search.';
 
   return (
@@ -99,19 +100,26 @@ export const AiKeySettings: React.FC<{ signedIn: boolean }> = ({ signedIn }) => 
                 Remove key
               </button>
             </div>
-          ) : status?.serverKey && !useOwnKey ? (
-            <button
-              type="button"
-              onClick={() => setUseOwnKey(true)}
-              className="min-h-11 text-sm font-medium underline underline-offset-2 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition"
-            >
-              Use my own Gemini key instead
-            </button>
           ) : status ? (
           <>
+          {status.serverKey && (
+            <p className="text-sm text-[var(--color-text-secondary)] max-w-2xl">
+              Everyone shares KAIRO's key, and its free allowance can run out during the day. Add your own free key so AI keeps
+              working for you.
+            </p>
+          )}
           <ol className="text-sm text-[var(--color-text-primary)] space-y-2 list-decimal pl-5 max-w-2xl">
             <li>
-              Open <span className="font-medium">aistudio.google.com/apikey</span> and sign in with any Google account.
+              Open{' '}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium underline underline-offset-2"
+              >
+                aistudio.google.com/apikey
+              </a>{' '}
+              and sign in with any Google account.
             </li>
             <li>Choose <span className="font-medium">Create API key</span>. The free tier needs no card.</li>
             <li>Copy the key (it starts with <span className="font-mono-tech">AIza</span>) and paste it below.</li>

@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 
-export type AppPlatform = 'web' | 'desktop' | 'android' | 'ios';
+export type AppPlatform = 'web' | 'android' | 'ios';
 export type OperatingSystem = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'unknown';
 
 export interface PlatformCapabilities {
@@ -9,7 +9,6 @@ export interface PlatformCapabilities {
   isNativeMobile: boolean;
   isDesktop: boolean;
   isWeb: boolean;
-  hasSystemTray: boolean;
   hasHaptics: boolean;
   hasBiometrics: boolean;
   hasPushNotifications: boolean;
@@ -23,12 +22,10 @@ export interface PlatformCapabilities {
 export function getPlatformCapabilities(): PlatformCapabilities {
   const isCapacitor = Capacitor.isNativePlatform();
   const capacitorPlatform = Capacitor.getPlatform(); // 'android' | 'ios' | 'web'
-  const isTauri = typeof window !== 'undefined' && Boolean((window as any).__TAURI_INTERNALS__);
 
   let platform: AppPlatform = 'web';
   if (isCapacitor && capacitorPlatform === 'android') platform = 'android';
   else if (isCapacitor && capacitorPlatform === 'ios') platform = 'ios';
-  else if (isTauri) platform = 'desktop';
   else {
     // Check userAgent for web-mobile view
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
@@ -48,7 +45,7 @@ export function getPlatformCapabilities(): PlatformCapabilities {
   }
 
   const isNativeMobile = platform === 'android' || platform === 'ios';
-  const isDesktop = platform === 'desktop' || (!isNativeMobile && (os === 'windows' || os === 'macos' || os === 'linux'));
+  const isDesktop = (!isNativeMobile && (os === 'windows' || os === 'macos' || os === 'linux'));
 
   return {
     platform,
@@ -56,9 +53,8 @@ export function getPlatformCapabilities(): PlatformCapabilities {
     isNativeMobile,
     isDesktop,
     isWeb: platform === 'web',
-    hasSystemTray: platform === 'desktop',
     hasHaptics: isNativeMobile,
-    hasBiometrics: isNativeMobile || platform === 'desktop',
+    hasBiometrics: isNativeMobile,
     hasPushNotifications: true,
     hasGlobalShortcuts: isDesktop || platform === 'web',
     supportsSwipeActions: isNativeMobile,

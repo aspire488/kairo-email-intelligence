@@ -66,10 +66,10 @@ The repository was **far** from production-ready. It was a scaffold, not a shipp
 | B2 | No npm lockfile (only `bun.lock`) despite npm scripts | `ls package-lock.json` → missing |
 | B3 | `src/server/firebaseTokenVerifier.ts` imported `../../firebase-applet-config.json`, a file **not in the repo** | server crash / `tsc` failure |
 | B4 | `package.json` version `0.0.0` | mismatch with declared 1.0.0 everywhere else |
-| B5 | `build:android`, `build:desktop`, `build:ios` were **all just `npm run build`** (a web build) | `package.json` |
+| B5 | `build:android` and `build:ios` (and the former `build:desktop`) were **all just `npm run build`** (a web build) | `package.json` |
 | B6 | No test framework, no tests, no test script; `lint` was only `tsc --noEmit` | `package.json`, file tree |
 | B7 | Android platform was **hollow**: no `gradlew`, no `settings.gradle`, no `res/`, no `@capacitor/android` dependency | `git ls-files android` |
-| B8 | Tauri missing `build.rs`, `icons/`, `capabilities/`, and `@tauri-apps/cli` | `src-tauri` tree |
+| B8 | Desktop app (Tauri) was missing `build.rs`, `icons/`, `capabilities/`, and `@tauri-apps/cli`. The desktop app was later removed | `src-tauri` tree (deleted) |
 | B9 | `android/app/build.gradle` contained **hardcoded keystore passwords** | source |
 
 ### Security defects (all confirmed by source review)

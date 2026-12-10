@@ -206,6 +206,16 @@ export async function getGmailMessage(accessToken: string, messageId: string): P
   return parseGmailMessage(raw);
 }
 
+/** Current labels only (format=minimal): refreshes a message KAIRO already holds without downloading its body again. */
+export async function getGmailMessageLabels(accessToken: string, messageId: string): Promise<string[]> {
+  const res = await fetch(`${GMAIL_BASE_URL}/messages/${messageId}?format=minimal`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw new Error(`Failed to fetch message ${messageId}: ${res.statusText}`);
+  const raw = await res.json();
+  return Array.isArray(raw.labelIds) ? raw.labelIds : [];
+}
+
 /**
  * Retrieves an entire thread by threadId.
  */
@@ -320,6 +330,18 @@ export async function modifyGmailMessageLabels(
 
   if (!res.ok) {
     throw new Error(`Failed to modify labels on message ${messageId}: ${res.statusText}`);
+  }
+}
+
+/** Same label change on up to 1000 messages in one request (Gmail's batchModify limit). */
+export async function batchModifyGmailMessages(accessToken: string, ids: string[], addLabelIds: string[], removeLabelIds: string[] = []): Promise<void> {
+  for (let i = 0; i < ids.length; i += 1000) {
+    const res = await fetch(`${GMAIL_BASE_URL}/messages/batchModify`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: ids.slice(i, i + 1000), addLabelIds, removeLabelIds }),
+    });
+    if (!res.ok) throw new Error(`Gmail API error (${res.status}): could not update labels`);
   }
 }
 

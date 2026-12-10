@@ -118,7 +118,32 @@ export const getIdToken = async (): Promise<string | null> => {
   }
 };
 
-async function registerServerSession(accessToken: string): Promise<void> {
+/** The server's current Gmail token for this device (renewed server-side when it can); null when there is none. Throws when unreachable. */
+async function fetchServerSessionToken(user: User): Promise<string | null> {
+  const idToken = await user.getIdToken();
+  const res = await fetch(
+    `${resolveApiUrl('/api/auth/session')}?deviceId=${encodeURIComponent(getDeviceId())}`,
+    { headers: { Authorization: `Bearer ${idToken}`, 'x-device-id': getDeviceId() } }
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!data?.authenticated || typeof data?.accessToken !== 'string' || !data.accessToken) return null;
+  cachedAccessToken = data.accessToken;
+  return data.accessToken;
+}
+
+/** Fresh Gmail token after the current one expired, or null when the user must sign in again. */
+export async function renewAccessToken(): Promise<string | null> {
+  const user = authInstance?.currentUser;
+  if (!user) return null;
+  try {
+    return await fetchServerSessionToken(user);
+  } catch {
+    return null;
+  }
+}
+
+async function registerServerSession(accessToken: string, serverAuthCode?: string): Promise<void> {
   const idToken = await getIdToken();
   if (!idToken) return;
   try {
@@ -131,6 +156,7 @@ async function registerServerSession(accessToken: string): Promise<void> {
       },
       body: JSON.stringify({
         accessToken,
+        serverAuthCode,
         deviceId: getDeviceId(),
         deviceName: getDeviceName(),
         platform: currentPlatform.platform,
@@ -163,18 +189,10 @@ export const initAuth = (
       // Attempt recovery from the server-side session bridge using a verified ID token.
       let reason: 'network' | 'no-session' = 'no-session';
       try {
-        const idToken = await user.getIdToken();
-        const res = await fetch(
-          `${resolveApiUrl('/api/auth/session')}?deviceId=${encodeURIComponent(getDeviceId())}`,
-          { headers: { Authorization: `Bearer ${idToken}`, 'x-device-id': getDeviceId() } }
-        );
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.authenticated && typeof data?.accessToken === 'string' && data.accessToken) {
-            cachedAccessToken = data.accessToken;
-            if (onAuthSuccess) onAuthSuccess(user, data.accessToken);
-            return;
-          }
+        const restored = await fetchServerSessionToken(user);
+        if (restored) {
+          if (onAuthSuccess) onAuthSuccess(user, restored);
+          return;
         }
       } catch (e) {
         reason = 'network';
@@ -239,7 +257,7 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
       // Set before Firebase signs in: its auth listener fires immediately and reads this.
       cachedAccessToken = accessToken;
       const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken, accessToken));
-      await registerServerSession(accessToken);
+      await registerServerSession(accessToken, native.credential?.serverAuthCode);
       return { user: result.user, accessToken };
     }
 

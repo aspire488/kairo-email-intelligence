@@ -5,17 +5,19 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { User } from 'firebase/auth';
-import { initAuth, isAuthConfigured, googleSignIn, logout, describeAuthError } from './lib/auth.ts';
+import { initAuth, isAuthConfigured, googleSignIn, logout, describeAuthError, renewAccessToken } from './lib/auth.ts';
 import {
   KAIRO_STANDARD_LABELS,
   listGmailMessages,
   getGmailMessage,
   getGmailThread,
+  getGmailMessageLabels,
   getGmailProfile,
   GmailProfile,
   ensureKairoLabels,
   archiveGmailMessage,
   modifyGmailMessageLabels,
+  batchModifyGmailMessages,
   createGmailDraft,
   sendGmailMessage,
 } from './lib/gmail.ts';
@@ -354,6 +356,19 @@ export default function App() {
     return () => unsubscribe();
   }, [authEpoch]);
 
+  // Returning to the app after a while: swap in a renewed Gmail token before it is needed.
+  const lastRenewRef = useRef(Date.now());
+  useEffect(() => {
+    const onVisible = async () => {
+      if (document.visibilityState !== 'visible' || !token || Date.now() - lastRenewRef.current < 10 * 60 * 1000) return;
+      lastRenewRef.current = Date.now();
+      const fresh = await renewAccessToken();
+      if (fresh && fresh !== token) setToken(fresh);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [token]);
+
   // Verify real live connection with Gmail API
   const verifyAndLoadGmail = async (accessToken: string, authUser: User) => {
     setConnectionState('CONNECTING');
@@ -398,21 +413,33 @@ export default function App() {
   };
 
   const loadRealGmailData = useCallback(
-    async (accessToken: string) => {
+    async (accessToken: string, retried = false): Promise<void> => {
       setIsSyncing(true);
       try {
-        const { messages } = await listGmailMessages(accessToken, { maxResults: 35 });
+        // Newest mail, plus recent non-GitHub mail: a burst of notifications must not starve School, Career and the rest.
+        const [recent, beyond] = await Promise.all([
+          listGmailMessages(accessToken, { maxResults: 35 }),
+          listGmailMessages(accessToken, { q: '-from:notifications@github.com', maxResults: 75 }).catch(() => ({ messages: [] })),
+        ]);
+        const seen = new Set<string>();
+        const messages = [...recent.messages, ...beyond.messages].filter((m) => !seen.has(m.id) && seen.add(m.id));
         if (messages.length === 0) {
           setEmails([]);
           setIsSyncing(false);
           return;
         }
 
+        // Mail already held only needs its current labels; only new mail is downloaded in full.
+        const known = new Map((loadOfflineCachedEmails()?.emails ?? []).map((e) => [e.id, e]));
         const fetchedEmails: EmailMessage[] = [];
-        for (let i = 0; i < messages.length; i += 5) {
-          const batch = messages.slice(i, i + 5);
+        for (let i = 0; i < messages.length; i += 10) {
           const results = await Promise.allSettled(
-            batch.map((m) => getGmailMessage(accessToken, m.id))
+            messages.slice(i, i + 10).map(async (m) => {
+              const held = known.get(m.id);
+              if (!held?.headers) return getGmailMessage(accessToken, m.id); // entries cached by older builds lack headers
+              const labelIds = await getGmailMessageLabels(accessToken, m.id);
+              return { ...held, labelIds, isUnread: labelIds.includes('UNREAD'), isStarred: labelIds.includes('STARRED') };
+            })
           );
           results.forEach((r) => {
             if (r.status === 'fulfilled') fetchedEmails.push(r.value);
@@ -454,9 +481,14 @@ export default function App() {
           return email;
         });
 
-        if (unclassifiedForAI.length > 0) {
+        // Show mail now; Gemini results replace rows as they arrive.
+        setEmails(classifiedEmails);
+        setOfflineSavedAt(null);
+
+        // Up to 40 per sync (the server's per-request cap) in batches of 20, so each Gemini call stays short.
+        for (let start = 0; start < Math.min(unclassifiedForAI.length, 40); start += 20) {
           try {
-            const aiPayload = unclassifiedForAI.slice(0, 15).map((e) => ({
+            const aiPayload = unclassifiedForAI.slice(start, start + 20).map((e) => ({
               id: e.id,
               from: e.from,
               subject: e.subject,
@@ -472,7 +504,8 @@ export default function App() {
 
             if (Array.isArray(results)) {
                 results.forEach((resItem: any) => {
-                  const target = classifiedEmails.find((e) => e.id === resItem.id);
+                  const idx = classifiedEmails.findIndex((e) => e.id === resItem.id);
+                  const target = classifiedEmails[idx];
                   // A result without a category stays unclassified rather than guessed.
                   if (target && resItem.category) {
                     const fullClass = {
@@ -489,19 +522,19 @@ export default function App() {
                       analyzedAt: new Date().toISOString(),
                       source: 'gemini' as const,
                     };
-                    target.classification = fullClass;
+                    classifiedEmails[idx] = { ...target, classification: fullClass };
                     cache[target.id] = fullClass;
                   }
                 });
               }
           } catch (err) {
             console.warn('AI classification pass skipped or partially failed:', err);
+            break;
           }
         }
 
         saveClassificationCache(cache);
-        setEmails(classifiedEmails);
-        setOfflineSavedAt(null);
+        setEmails([...classifiedEmails]);
 
         if (!isOnboardingCompleted()) {
           setShowFirstRunModal(true);
@@ -509,6 +542,14 @@ export default function App() {
 
         generateBriefingForEmails(classifiedEmails, user?.email || undefined);
       } catch (err: any) {
+        // Google tokens last an hour: get a renewed one from the server and retry once.
+        if (!retried && /\(401\)/.test(String(err?.message))) {
+          const fresh = await renewAccessToken();
+          if (fresh) {
+            setToken(fresh);
+            return loadRealGmailData(fresh, true);
+          }
+        }
         console.error('Failed to sync Gmail:', err);
         if (isNetworkError(err) && user) {
           enterOfflineView(user);
@@ -628,6 +669,78 @@ export default function App() {
     } finally {
       setIsProvisioningLabels(false);
     }
+  };
+
+  // Files every synced message under the KAIRO label its sorting suggests. Adds labels only: inbox, read state and other labels stay.
+  const handleSortIntoLabels = () => {
+    const plan = new Map<string, EmailMessage[]>();
+    for (const e of emails) {
+      const name = e.classification?.suggested_label;
+      if (name && (KAIRO_STANDARD_LABELS as readonly string[]).includes(name)) plan.set(name, [...(plan.get(name) ?? []), e]);
+    }
+    if (plan.size === 0) {
+      notify('Nothing to sort yet: sync your mail first.', 'warn');
+      return;
+    }
+    const total = [...plan.values()].reduce((n, list) => n + list.length, 0);
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Sort mail into KAIRO labels',
+      description: `Add a KAIRO label to ${total} synced message${total === 1 ? '' : 's'}. Nothing is archived, moved or deleted; you can remove a label in Gmail at any time.`,
+      details: [...plan].map(([name, list]) => `${name}: ${list.length}`),
+      isDestructive: false,
+      actionLabel: preferences.dryRunMode ? 'Dry run (no changes)' : 'Add labels in Gmail',
+      onConfirm: async () => {
+        setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
+        if (preferences.dryRunMode) {
+          recordLog({ actionType: 'LABEL_APPLIED', description: `[DRY-RUN] Would label ${total} messages into ${plan.size} KAIRO labels (Gmail unchanged)`, status: 'preview' });
+          notify(`Dry run: ${total} messages were not labelled. Turn off dry run in Settings to label them in Gmail.`, 'warn');
+          return;
+        }
+        if (isActionBlocked() || !token) return;
+        setIsProvisioningLabels(true);
+        try {
+          const { labels } = await ensureKairoLabels(token);
+          let applied = 0;
+          const failed: string[] = [];
+          const added = new Map<string, string>(); // message id -> label id
+          for (const [name, list] of plan) {
+            const labelId = labels[name];
+            const ids = list.filter((e) => labelId && !e.labelIds?.includes(labelId)).map((e) => e.id);
+            if (!labelId) {
+              failed.push(name);
+              continue;
+            }
+            if (ids.length === 0) continue;
+            try {
+              await batchModifyGmailMessages(token, ids, [labelId]);
+              applied += ids.length;
+              ids.forEach((id) => added.set(id, labelId));
+            } catch {
+              failed.push(name);
+            }
+          }
+          setEmails((prev) => prev.map((e) => (added.has(e.id) ? { ...e, labelIds: [...(e.labelIds ?? []), added.get(e.id)!] } : e)));
+          recordLog({
+            actionType: 'LABEL_APPLIED',
+            description: `Labelled ${applied} messages into KAIRO labels in Gmail${failed.length ? `; failed: ${failed.join(', ')}` : ''}`,
+            status: 'executed',
+          });
+          notify(
+            failed.length
+              ? `Labelled ${applied} messages. Could not label: ${failed.join(', ')}.`
+              : applied
+              ? `Labelled ${applied} messages in Gmail.`
+              : 'Every synced message already has its KAIRO label.',
+            failed.length ? 'error' : undefined
+          );
+        } catch (err) {
+          notify(`Sorting into labels failed: ${errText(err)}`, 'error');
+        } finally {
+          setIsProvisioningLabels(false);
+        }
+      },
+    });
   };
 
   const archiveDryRunNotice = (count: number) =>
@@ -1217,6 +1330,7 @@ export default function App() {
                   saveUserPreferences(newPrefs);
                 }}
                 onProvisionLabels={handleProvisionLabels}
+                onSortIntoLabels={handleSortIntoLabels}
                 isProvisioningLabels={isProvisioningLabels}
                 userEmail={user?.email || null}
                 onSignOut={handleSignOut}

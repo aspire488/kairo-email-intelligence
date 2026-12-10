@@ -14,6 +14,10 @@ export interface DeviceSession {
   lastSeen: number;
   expiresAt: number;
   pushToken?: string;
+  /** Google refresh token (native sign-in only): lets the server renew accessToken. */
+  refreshToken?: string;
+  /** When accessToken itself expires; expiresAt is the whole session's end. */
+  accessExpiresAt?: number;
 }
 
 export interface UserStateSyncDocument {
@@ -81,6 +85,8 @@ interface SessionRow {
   created_at: number;
   last_seen: number;
   expires_at: number;
+  refresh_sealed: string | null;
+  access_expires_at: number | null;
 }
 
 type Executor = Pick<Client, 'execute'> | Transaction;
@@ -139,6 +145,14 @@ export class DurableSessionStore {
           last_updated INTEGER NOT NULL
         );
       `);
+      // Columns added after the first release; ADD COLUMN fails harmlessly once they exist.
+      for (const col of ['refresh_sealed TEXT', 'access_expires_at INTEGER']) {
+        try {
+          await this.db.execute(`ALTER TABLE device_sessions ADD COLUMN ${col}`);
+        } catch (e) {
+          if (!/duplicate column/i.test(String(e))) throw e;
+        }
+      }
     })();
     // A failed init (e.g. Turso briefly unreachable) must be retried by the next request.
     this.ready.catch(() => {
@@ -168,6 +182,8 @@ export class DurableSessionStore {
       email: row.email,
       accessToken,
       pushToken: row.push_token ?? undefined,
+      refreshToken: (this.key && row.refresh_sealed && decrypt(this.key, row.refresh_sealed)) || undefined,
+      accessExpiresAt: row.access_expires_at ?? undefined,
       createdAt: row.created_at,
       lastSeen: row.last_seen,
       expiresAt: row.expires_at,
@@ -178,14 +194,17 @@ export class DurableSessionStore {
     const now = Date.now();
     const sealed = this.key ? encrypt(this.key, session.accessToken) : null;
     if (!this.key) this.volatileTokens.set(this.tokenKey(uid, session.deviceId), session.accessToken);
+    // Refresh tokens are long-lived: only ever stored encrypted, never in plain memory.
+    const refreshSealed = this.key && session.refreshToken ? encrypt(this.key, session.refreshToken) : null;
     await this.q(
-      `INSERT INTO device_sessions (uid, device_id, device_name, platform, email, token_sealed, push_token, created_at, last_seen, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO device_sessions (uid, device_id, device_name, platform, email, token_sealed, push_token, created_at, last_seen, expires_at, refresh_sealed, access_expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(uid, device_id) DO UPDATE SET
          device_name = excluded.device_name, platform = excluded.platform, email = excluded.email,
          token_sealed = excluded.token_sealed, push_token = excluded.push_token,
-         last_seen = excluded.last_seen, expires_at = excluded.expires_at`,
-      [uid, session.deviceId, session.deviceName, session.platform, session.email, sealed, session.pushToken ?? null, now, now, session.expiresAt]
+         last_seen = excluded.last_seen, expires_at = excluded.expires_at,
+         refresh_sealed = excluded.refresh_sealed, access_expires_at = excluded.access_expires_at`,
+      [uid, session.deviceId, session.deviceName, session.platform, session.email, sealed, session.pushToken ?? null, now, now, session.expiresAt, refreshSealed, session.accessExpiresAt ?? null]
     );
     const res = await this.q('SELECT created_at FROM device_sessions WHERE uid = ? AND device_id = ?', [uid, session.deviceId]);
     return { ...session, createdAt: Number(res.rows[0].created_at), lastSeen: now };
@@ -202,6 +221,16 @@ export class DurableSessionStore {
     const now = Date.now();
     await this.q('UPDATE device_sessions SET last_seen = ? WHERE uid = ? AND device_id = ?', [now, uid, deviceId]);
     return this.toSession(uid, { ...row, last_seen: now });
+  }
+
+  /** Stores a renewed access token and slides the session's end forward. */
+  public async updateAccessToken(uid: string, deviceId: string, accessToken: string, accessExpiresAt: number, expiresAt: number): Promise<void> {
+    const sealed = this.key ? encrypt(this.key, accessToken) : null;
+    if (!this.key) this.volatileTokens.set(this.tokenKey(uid, deviceId), accessToken);
+    await this.q(
+      'UPDATE device_sessions SET token_sealed = ?, access_expires_at = ?, expires_at = ? WHERE uid = ? AND device_id = ?',
+      [sealed, accessExpiresAt, expiresAt, uid, deviceId]
+    );
   }
 
   public async getAnyActiveSessionForUser(uid: string): Promise<DeviceSession | null> {

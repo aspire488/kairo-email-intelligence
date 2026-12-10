@@ -13,7 +13,7 @@ export const API_BASE_URL = RAW_BASE.replace(/\/+$/, '');
 export function resolveApiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   if (API_BASE_URL) return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
-  // Native mobile shells and the Tauri desktop app do not serve the API from
+  // The native mobile shell does not serve the API from
   // their own origin, so a relative path cannot work there.
   if (currentPlatform.platform !== 'web') {
     throw new Error(

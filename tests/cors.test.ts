@@ -18,7 +18,7 @@ async function preflight(origin: string) {
 
 describe('CORS allowlist', () => {
   it('allows native shell origins and configured origins', async () => {
-    for (const origin of ['tauri://localhost', 'capacitor://localhost', 'https://app.example.com']) {
+    for (const origin of ['capacitor://localhost', 'https://localhost', 'https://app.example.com']) {
       const res = await preflight(origin);
       expect(res.status).toBe(204);
       expect(res.headers.get('access-control-allow-origin')).toBe(origin);

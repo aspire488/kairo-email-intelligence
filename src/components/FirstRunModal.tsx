@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Archive, ArrowRight, CheckCircle, Shield } from '@phosphor-icons/react';
 import { EmailMessage } from '../types/index.ts';
 import { DialogFrame } from './DialogFrame.tsx';
+import { AiKeySettings } from './AiKeySettings.tsx';
 
 interface FirstRunModalProps {
   isOpen: boolean;
@@ -91,7 +92,24 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
                 onClick={() => setStep(2)}
                 className="px-4 py-2 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 flex items-center gap-1.5 rounded-md"
               >
-                <span>Configure Safety Safeguards</span>
+                <span>Turn on AI</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : step === 2 ? (
+          <div className="space-y-5">
+            {/* Each user's own free key, so AI does not depend on a shared allowance. */}
+            <AiKeySettings signedIn />
+            <div className="flex items-center justify-between pt-4 border-t border-[var(--color-border)]">
+              <button onClick={() => setStep(1)} className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]">
+                Back
+              </button>
+              <button
+                onClick={() => setStep(3)}
+                className="px-4 py-2 bg-[var(--color-forest)] text-[var(--color-canvas)] text-xs font-medium hover:opacity-90 flex items-center gap-1.5 rounded-md"
+              >
+                <span>Continue</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -146,7 +164,7 @@ export const FirstRunModal: React.FC<FirstRunModalProps> = ({
 
             <div className="flex items-center justify-between pt-4 border-t border-[var(--color-border)]">
               <button
-                onClick={() => setStep(1)}
+                onClick={() => setStep(2)}
                 className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
               >
                 Back

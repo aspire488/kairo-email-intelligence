@@ -1,6 +1,6 @@
 # KAIRO Architecture
 
-KAIRO is one shared core with several interfaces: a web app, a Tauri desktop shell, a Capacitor mobile shell, and an agent skill. The shared logic lives in `src/lib` and is imported by each interface.
+KAIRO is one shared core with several interfaces: a web app, a Capacitor mobile shell, and an agent skill. The shared logic lives in `src/lib` and is imported by each interface.
 
 Status key: Implemented / Tested (automated) / Partially implemented / Requires configuration / Unsupported.
 
@@ -31,11 +31,6 @@ Gmail send is implemented in the shared module. It is never triggered automatica
 - Persistence: `src/server/durableSessionStore.ts` on libSQL (`@libsql/client`): a local file by default (WAL), or Turso when `TURSO_DATABASE_URL` is set.
 - Process model: single process. Status: Partially implemented (single-process SQLite is a known limit).
 - Start: `NODE_ENV=production npm start` (runs `tsx server.ts`).
-
-## Desktop
-
-- Tauri 2, configuration in `src-tauri/`.
-- Windows NSIS bundle via `npm run build:desktop`. Status: Requires configuration (see APP_PLATFORM_STATUS.md).
 
 ## Mobile
 
