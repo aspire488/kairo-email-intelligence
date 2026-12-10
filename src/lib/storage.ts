@@ -72,7 +72,6 @@ export function purgeLegacyGlobalKeys(): void {
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
-  dryRunMode: true, // Always start in dry-run mode as mandated by Section 8!
   autoArchiveNoise: false,
   autoLabelCritical: true,
   autoLabelOSS: true,

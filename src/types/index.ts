@@ -102,7 +102,6 @@ export interface AuditLogEntry {
 }
 
 export interface UserPreferences {
-  dryRunMode: boolean;
   autoArchiveNoise: boolean;
   autoLabelCritical: boolean;
   autoLabelOSS: boolean;

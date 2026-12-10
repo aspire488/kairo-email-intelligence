@@ -22,7 +22,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ logs, onClearLogs })
               Operations History
             </h1>
             <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1 max-w-2xl">
-              Chronological ledger of non-destructive operations, label applications, and dry-run simulations.
+              Every change KAIRO made in your Gmail, newest first.
             </p>
           </div>
 

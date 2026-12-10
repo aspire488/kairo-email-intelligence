@@ -356,18 +356,6 @@ export default function App() {
     return () => unsubscribe();
   }, [authEpoch]);
 
-  // Returning to the app after a while: swap in a renewed Gmail token before it is needed.
-  const lastRenewRef = useRef(Date.now());
-  useEffect(() => {
-    const onVisible = async () => {
-      if (document.visibilityState !== 'visible' || !token || Date.now() - lastRenewRef.current < 10 * 60 * 1000) return;
-      lastRenewRef.current = Date.now();
-      const fresh = await renewAccessToken();
-      if (fresh && fresh !== token) setToken(fresh);
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [token]);
 
   // Verify real live connection with Gmail API
   const verifyAndLoadGmail = async (accessToken: string, authUser: User) => {
@@ -550,6 +538,7 @@ export default function App() {
         }
 
         generateBriefingForEmails(finalEmails, user?.email || undefined);
+        void autoApplyLabels(accessToken, finalEmails);
       } catch (err: any) {
         // Google tokens last an hour: get a renewed one from the server and retry once.
         if (!retried && /\(401\)/.test(String(err?.message))) {
@@ -571,6 +560,27 @@ export default function App() {
     },
     [preferences, user, enterOfflineView]
   );
+
+  // Auto sync: every 5 minutes while KAIRO is on screen, and on returning to it after 2 minutes away.
+  // A sync that hits an expired token renews it from the server and retries (see loadRealGmailData).
+  const lastAutoSyncRef = useRef(Date.now());
+  const syncingRef = useRef(false);
+  syncingRef.current = isSyncing;
+  useEffect(() => {
+    if (!token || connectionState !== 'LIVE_CONNECTED') return;
+    const maybeSync = (minGapMs: number) => {
+      if (document.visibilityState !== 'visible' || syncingRef.current || Date.now() - lastAutoSyncRef.current < minGapMs) return;
+      lastAutoSyncRef.current = Date.now();
+      void loadRealGmailData(token);
+    };
+    const onVisible = () => maybeSync(2 * 60 * 1000);
+    const timer = window.setInterval(() => maybeSync(5 * 60 * 1000), 60 * 1000);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [token, connectionState, loadRealGmailData]);
 
   const generateBriefingForEmails = async (
     targetEmails: EmailMessage[],
@@ -680,80 +690,47 @@ export default function App() {
     }
   };
 
-  // Files every synced message under the KAIRO label its sorting suggests. Adds labels only: inbox, read state and other labels stay.
-  const handleSortIntoLabels = () => {
+  // After each sync, files every message under the KAIRO label its sorting suggests. Adds labels only:
+  // inbox, read state and other labels stay. ponytail: a message re-sorted later keeps its earlier KAIRO label too.
+  const labelFailureShownRef = useRef(false);
+  const autoApplyLabels = async (accessToken: string, list: EmailMessage[]) => {
     const plan = new Map<string, EmailMessage[]>();
-    for (const e of emails) {
+    for (const e of list) {
       const name = e.classification?.suggested_label;
       if (name && (KAIRO_STANDARD_LABELS as readonly string[]).includes(name)) plan.set(name, [...(plan.get(name) ?? []), e]);
     }
-    if (plan.size === 0) {
-      notify('Nothing to sort yet: sync your mail first.', 'warn');
-      return;
-    }
-    const total = [...plan.values()].reduce((n, list) => n + list.length, 0);
-    setConfirmDialog({
-      isOpen: true,
-      title: 'Sort mail into KAIRO labels',
-      description: `Add a KAIRO label to ${total} synced message${total === 1 ? '' : 's'}. Nothing is archived, moved or deleted; you can remove a label in Gmail at any time.`,
-      details: [...plan].map(([name, list]) => `${name}: ${list.length}`),
-      isDestructive: false,
-      actionLabel: preferences.dryRunMode ? 'Dry run (no changes)' : 'Add labels in Gmail',
-      onConfirm: async () => {
-        setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
-        if (preferences.dryRunMode) {
-          recordLog({ actionType: 'LABEL_APPLIED', description: `[DRY-RUN] Would label ${total} messages into ${plan.size} KAIRO labels (Gmail unchanged)`, status: 'preview' });
-          notify(`Dry run: ${total} messages were not labelled. Turn off dry run in Settings to label them in Gmail.`, 'warn');
-          return;
+    if (plan.size === 0) return;
+    const failed: string[] = [];
+    const added = new Map<string, string>(); // message id -> label id
+    try {
+      const { labels } = await ensureKairoLabels(accessToken);
+      for (const [name, msgs] of plan) {
+        const labelId = labels[name];
+        if (!labelId) {
+          failed.push(name);
+          continue;
         }
-        if (isActionBlocked() || !token) return;
-        setIsProvisioningLabels(true);
+        const ids = msgs.filter((e) => !e.labelIds?.includes(labelId)).map((e) => e.id);
+        if (ids.length === 0) continue;
         try {
-          const { labels } = await ensureKairoLabels(token);
-          let applied = 0;
-          const failed: string[] = [];
-          const added = new Map<string, string>(); // message id -> label id
-          for (const [name, list] of plan) {
-            const labelId = labels[name];
-            const ids = list.filter((e) => labelId && !e.labelIds?.includes(labelId)).map((e) => e.id);
-            if (!labelId) {
-              failed.push(name);
-              continue;
-            }
-            if (ids.length === 0) continue;
-            try {
-              await batchModifyGmailMessages(token, ids, [labelId]);
-              applied += ids.length;
-              ids.forEach((id) => added.set(id, labelId));
-            } catch {
-              failed.push(name);
-            }
-          }
-          setEmails((prev) => prev.map((e) => (added.has(e.id) ? { ...e, labelIds: [...(e.labelIds ?? []), added.get(e.id)!] } : e)));
-          recordLog({
-            actionType: 'LABEL_APPLIED',
-            description: `Labelled ${applied} messages into KAIRO labels in Gmail${failed.length ? `; failed: ${failed.join(', ')}` : ''}`,
-            status: 'executed',
-          });
-          notify(
-            failed.length
-              ? `Labelled ${applied} messages. Could not label: ${failed.join(', ')}.`
-              : applied
-              ? `Labelled ${applied} messages in Gmail.`
-              : 'Every synced message already has its KAIRO label.',
-            failed.length ? 'error' : undefined
-          );
-        } catch (err) {
-          notify(`Sorting into labels failed: ${errText(err)}`, 'error');
-        } finally {
-          setIsProvisioningLabels(false);
+          await batchModifyGmailMessages(accessToken, ids, [labelId]);
+          ids.forEach((id) => added.set(id, labelId));
+        } catch {
+          failed.push(name);
         }
-      },
-    });
+      }
+    } catch {
+      failed.push('all labels');
+    }
+    if (added.size) {
+      setEmails((prev) => prev.map((e) => (added.has(e.id) ? { ...e, labelIds: [...(e.labelIds ?? []), added.get(e.id)!] } : e)));
+      recordLog({ actionType: 'LABEL_APPLIED', description: `Labelled ${added.size} new messages into KAIRO labels in Gmail`, status: 'executed' });
+    }
+    if (failed.length && !labelFailureShownRef.current) {
+      labelFailureShownRef.current = true;
+      notify(`KAIRO could not add some Gmail labels (${failed.join(', ')}). Your mail is unchanged.`, 'error');
+    }
   };
-
-  const archiveDryRunNotice = (count: number) =>
-    notify(`Dry run: not archived. ${count} message${count === 1 ? '' : 's'} left untouched in Gmail. Turn off dry-run in Settings to archive for real.`, 'warn');
 
   const handleArchiveEmail = (email: EmailMessage) => {
     setConfirmDialog({
@@ -762,20 +739,9 @@ export default function App() {
       description: `Archive "${email.subject}"? This removes the message from INBOX and organizes it under its classified label.`,
       details: [`From: ${email.fromName}`, `Subject: ${email.subject}`],
       isDestructive: false,
-      actionLabel: preferences.dryRunMode ? 'Dry run (no changes)' : 'Archive in Gmail',
+      actionLabel: 'Archive in Gmail',
       onConfirm: async () => {
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
-
-        if (preferences.dryRunMode) {
-          recordLog({
-            actionType: 'MESSAGE_ARCHIVED',
-            description: `[DRY-RUN] Not archived: "${email.subject}" (Gmail unchanged)`,
-            messageId: email.id,
-            status: 'preview',
-          });
-          archiveDryRunNotice(1);
-          return;
-        }
         if (isActionBlocked() || !token) return;
 
         try {
@@ -806,20 +772,9 @@ export default function App() {
       description: `Archive ${targetEmails.length} selected email(s)? These messages will be safely removed from INBOX.`,
       details: targetEmails.slice(0, 4).map((e) => `${e.fromName}: ${e.subject}`),
       isDestructive: false,
-      actionLabel: preferences.dryRunMode ? 'Dry run (no changes)' : `Archive ${targetEmails.length} Messages`,
+      actionLabel: `Archive ${targetEmails.length} Messages`,
       onConfirm: async () => {
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
-
-        if (preferences.dryRunMode) {
-          recordLog({
-            actionType: 'MESSAGE_ARCHIVED',
-            description: `[DRY-RUN] Not archived: ${targetEmails.length} emails (Gmail unchanged)`,
-            status: 'preview',
-            details: { count: targetEmails.length },
-          });
-          archiveDryRunNotice(targetEmails.length);
-          return;
-        }
         if (isActionBlocked() || !token) return;
 
         const archivedIds: string[] = [];
@@ -852,16 +807,6 @@ export default function App() {
   };
 
   const handleApplyLabel = async (email: EmailMessage, labelName: string) => {
-    if (preferences.dryRunMode) {
-      recordLog({
-        actionType: 'LABEL_APPLIED',
-        description: `[DRY-RUN] Would apply label "${labelName}" to "${email.subject}" (Gmail unchanged)`,
-        messageId: email.id,
-        status: 'preview',
-      });
-      notify(`Dry run: label "${labelName}" was not applied.`, 'warn');
-      return;
-    }
     if (isActionBlocked() || !token) return;
 
     try {
@@ -1043,14 +988,8 @@ export default function App() {
     setAuditLogs((prev) => [log, ...prev]);
   };
 
-  const handleCompleteFirstRun = async (
-    createLabels: boolean,
-    enableDryRun: boolean
-  ) => {
+  const handleCompleteFirstRun = async (createLabels: boolean) => {
     setOnboardingCompleted(true);
-    const updatedPrefs = { ...preferences, dryRunMode: enableDryRun };
-    setPreferences(updatedPrefs);
-    saveUserPreferences(updatedPrefs);
 
     if (createLabels && token) {
       await handleProvisionLabels();
@@ -1176,17 +1115,12 @@ export default function App() {
             >
               <DeviceMobile className="h-5 w-5" aria-hidden />
             </button>
-            {connectionState === 'LIVE_CONNECTED' && (
-              <button
-                onClick={() => token && loadRealGmailData(token)}
-                disabled={isSyncing}
-                aria-label={isSyncing ? 'Syncing' : 'Sync now'}
-                title="Sync now"
-                className="flex h-9 shrink-0 items-center gap-2 rounded-md bg-[var(--color-surface-secondary)] px-2.5 text-sm font-semibold hover:bg-[var(--color-surface-hover)] disabled:opacity-60 sm:px-3"
-              >
-                <ArrowsClockwise className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden />
-                <span className="hidden sm:inline">{isSyncing ? 'Syncing' : 'Sync'}</span>
-              </button>
+            {/* Sync runs on its own; this only shows that it is happening. */}
+            {isSyncing && (
+              <span role="status" className="flex h-9 shrink-0 items-center gap-2 px-2.5 text-sm text-[var(--color-text-secondary)]">
+                <ArrowsClockwise className="h-4 w-4 animate-spin" aria-hidden />
+                <span className="hidden sm:inline">Syncing</span>
+              </span>
             )}
           </div>
         </header>
@@ -1226,7 +1160,6 @@ export default function App() {
                 onRefreshBriefing={() => generateBriefingForEmails(emails, user?.email || undefined)}
                 onSelectEmail={setSelectedEmail}
                 onNavigateTab={setActiveTab}
-                dryRunMode={preferences.dryRunMode}
                 onSync={syncNow}
                 isSyncing={isSyncing}
                 userName={user?.displayName?.split(' ')[0] || 'there'}
@@ -1301,7 +1234,6 @@ export default function App() {
                 emails={emails}
                 onSelectEmail={setSelectedEmail}
                 onBatchArchive={handleBatchArchive}
-                dryRunMode={preferences.dryRunMode}
                 onSync={syncNow}
                 isSyncing={isSyncing}
               />
@@ -1339,7 +1271,6 @@ export default function App() {
                   saveUserPreferences(newPrefs);
                 }}
                 onProvisionLabels={handleProvisionLabels}
-                onSortIntoLabels={handleSortIntoLabels}
                 isProvisioningLabels={isProvisioningLabels}
                 userEmail={user?.email || null}
                 onSignOut={handleSignOut}

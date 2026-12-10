@@ -31,7 +31,7 @@ const DEFAULT_TASKS: Omit<TaskRecord, 'completed' | 'timeTakenSeconds' | 'mistak
   { id: 5, title: 'Ask Chat with KAIRO to Summarize', description: 'In Chat with KAIRO, ask for a summary of a specific correspondence.', targetView: 'chat' },
   { id: 6, title: 'Ask What Deserves Attention Today', description: 'Query KAIRO for the daily intelligence summary.', targetView: 'chat' },
   { id: 7, title: 'Natural-Language Search', description: 'Use Archive Search with an intuitive natural query (e.g., "failing CI").', targetView: 'search' },
-  { id: 8, title: 'Locate Settings & Explain DRY-RUN', description: 'Open Settings, find the Dry-Run toggle, and review its safeguard policy.', targetView: 'settings' },
+  { id: 8, title: 'Locate Settings & Explain Safety', description: 'Open Settings, find the Safety section, and explain what KAIRO confirms before changing Gmail.', targetView: 'settings' },
   { id: 9, title: 'Correct a Classification', description: 'Open an email thread and trigger the classification recalibration dialog.', targetView: 'priority' },
   { id: 10, title: 'Switch Between Primary Views', description: 'Smoothly navigate between Overview, Priority Inbox, and Chat with KAIRO.', targetView: 'overview' },
 ];

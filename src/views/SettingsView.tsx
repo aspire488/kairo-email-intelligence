@@ -8,7 +8,6 @@ interface SettingsViewProps {
   preferences: UserPreferences;
   onUpdatePreferences: (prefs: UserPreferences) => void;
   onProvisionLabels: () => Promise<void>;
-  onSortIntoLabels: () => void;
   isProvisioningLabels: boolean;
   userEmail: string | null;
   onSignOut: () => void;
@@ -21,7 +20,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   preferences,
   onUpdatePreferences,
   onProvisionLabels,
-  onSortIntoLabels,
   isProvisioningLabels,
   userEmail,
   onSignOut,
@@ -78,7 +76,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Settings
           </h1>
           <p className="font-sans text-[var(--color-text-secondary)] text-sm mt-1">
-            Appearance, dry-run safety, sender rules and Gmail labels.
+            Appearance, AI, safety, sender rules and Gmail labels.
           </p>
         </div>
 
@@ -125,27 +123,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <AiKeySettings signedIn={Boolean(userEmail)} />
 
-      {/* DRY-RUN SAFETY SAFEGUARDS (Task 8 Focus) */}
+      {/* Every change to Gmail is confirmed in a dialog first; there is no separate dry-run mode. */}
       <section className="bg-[var(--color-surface-main)] border border-[var(--color-border)] p-6 space-y-4 rounded-lg">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal">
-              Dry-Run Simulation Mode
-            </h2>
-            <p className="font-sans text-xs text-[var(--color-text-secondary)] mt-1 max-w-xl leading-relaxed">
-              When Dry-Run is active, KAIRO simulates all label applications and message archiving in memory and writes to the operations history log without making any real modifications to your Gmail mailbox.
-            </p>
-          </div>
-
-          <label className="relative inline-flex items-center cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={preferences.dryRunMode}
-              onChange={(e) => update({ dryRunMode: e.target.checked })}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-[var(--color-border)] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--color-forest)]" />
-          </label>
+        <div>
+          <h2 className="font-editorial text-2xl text-[var(--color-text-primary)] font-normal">Safety</h2>
+          <p className="font-sans text-xs text-[var(--color-text-secondary)] mt-1 max-w-xl leading-relaxed">
+            KAIRO shows you exactly what will change and asks you to confirm before it archives, labels or sends anything.
+          </p>
         </div>
 
         <div className="p-3.5 bg-[var(--color-surface-secondary)]/50 border border-[var(--color-border)] text-xs flex items-start gap-2.5 rounded-lg">
@@ -300,7 +284,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Gmail Label Architecture
             </h2>
             <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-              Ensure KAIRO label hierarchy is provisioned in your Google account.
+              KAIRO files your mail under these labels in Gmail automatically after every sync.
             </p>
           </div>
 
@@ -311,13 +295,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="px-3.5 py-1.5 text-xs border border-[var(--color-border)] text-[var(--color-text-primary)] font-medium hover:bg-[var(--color-surface-hover)] disabled:opacity-50 rounded-md"
             >
               {isProvisioningLabels ? 'Working...' : 'Create labels'}
-            </button>
-            <button
-              onClick={onSortIntoLabels}
-              disabled={isProvisioningLabels}
-              className="px-3.5 py-1.5 text-xs bg-[var(--color-forest)] text-[var(--color-canvas)] font-medium hover:opacity-90 disabled:opacity-50 rounded-md"
-            >
-              Sort mail into labels
             </button>
           </div>
         </div>
