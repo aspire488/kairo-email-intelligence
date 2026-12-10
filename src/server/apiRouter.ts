@@ -14,6 +14,7 @@ import {
 import { verifyFirebaseIdToken, VerifiedFirebaseToken, isFirebaseAuthConfigured } from './firebaseTokenVerifier.ts';
 import { durableSessionStore } from './durableSessionStore.ts';
 import { createRateLimiter, clientIp, noStore } from './httpSecurity.ts';
+import { exchangeServerAuthCode, refreshGoogleAccessToken, isGoogleOAuthConfigured, GoogleGrantError } from './googleOAuth.ts';
 
 export const apiRouter = express.Router();
 export const apiApp = express();
@@ -22,6 +23,9 @@ apiApp.disable('x-powered-by');
 
 // Session TTL: 59 minutes (matching Google OAuth access token lifetime)
 const SESSION_TTL_MS = 59 * 60 * 1000;
+// With a refresh token the session outlives the hour-long access token; each renewal slides it.
+const REFRESH_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const RENEW_MARGIN_MS = 5 * 60 * 1000;
 
 // Request bodies carry at most a few dozen email excerpts. 10mb invited abuse.
 const BODY_LIMIT = '512kb';
@@ -220,7 +224,8 @@ apiRouter.get('/health', healthLimiter, (_req: Request, res: Response) => {
 apiRouter.post('/auth/session', authLimiter, async (req: Request, res: Response) => {
   try {
     const verified = await authenticateRequest(req);
-    const accessToken = requireString(req.body?.accessToken, 'accessToken', 4096);
+    let accessToken = requireString(req.body?.accessToken, 'accessToken', 4096);
+    const serverAuthCode = optionalString(req.body?.serverAuthCode, 'serverAuthCode', 2048);
     const deviceId = readDeviceId(req) || 'primary-device';
     const deviceName = optionalString(req.body?.deviceName, 'deviceName', 128) || 'Primary Device';
     const platform = optionalString(req.body?.platform, 'platform', 32) || 'web';
@@ -234,6 +239,21 @@ apiRouter.post('/auth/session', authLimiter, async (req: Request, res: Response)
       throw new ApiError(409, 'device_limit', `At most ${MAX_DEVICES_PER_USER} devices can be signed in. Revoke one first.`);
     }
 
+    // Native sign-in sends a one-time code; trading it for a refresh token keeps the device signed in.
+    let refreshToken: string | undefined;
+    let accessExpiresAt = Date.now() + SESSION_TTL_MS;
+    if (serverAuthCode && isGoogleOAuthConfigured()) {
+      try {
+        const tokens = await exchangeServerAuthCode(serverAuthCode);
+        accessToken = tokens.accessToken;
+        refreshToken = tokens.refreshToken;
+        accessExpiresAt = tokens.accessExpiresAt;
+      } catch (e) {
+        // Sign-in still works for this hour with the client's own token.
+        console.warn('Server auth code exchange failed:', e instanceof Error ? e.message : 'unknown');
+      }
+    }
+
     await verifyGmailAccessTokenOwner(accessToken, verified.email);
 
     await durableSessionStore.registerDeviceSession(verified.uid, {
@@ -242,7 +262,9 @@ apiRouter.post('/auth/session', authLimiter, async (req: Request, res: Response)
       platform: platform as any,
       email: verified.email || '',
       accessToken,
-      expiresAt: Date.now() + SESSION_TTL_MS,
+      refreshToken,
+      accessExpiresAt,
+      expiresAt: Date.now() + (refreshToken ? REFRESH_SESSION_TTL_MS : SESSION_TTL_MS),
     });
 
     res.json({ status: 'ok', uid: verified.uid, deviceId });
@@ -270,6 +292,24 @@ apiRouter.get('/auth/session', authLimiter, requireAuth, async (req: Request, re
       await durableSessionStore.revokeDeviceSession(verified.uid, session.deviceId);
       res.status(401).json({ authenticated: false, error: 'session_expired', message: 'Session expired. Re-authentication required' });
       return;
+    }
+
+    if (session.refreshToken && (session.accessExpiresAt ?? 0) - Date.now() < RENEW_MARGIN_MS) {
+      try {
+        const tokens = await refreshGoogleAccessToken(session.refreshToken);
+        const expiresAt = Date.now() + REFRESH_SESSION_TTL_MS;
+        await durableSessionStore.updateAccessToken(verified.uid, session.deviceId, tokens.accessToken, tokens.accessExpiresAt, expiresAt);
+        session.accessToken = tokens.accessToken;
+        session.expiresAt = expiresAt;
+      } catch (e) {
+        if (e instanceof GoogleGrantError) {
+          // The user revoked KAIRO's access in their Google account: this device must sign in again.
+          await durableSessionStore.revokeDeviceSession(verified.uid, session.deviceId);
+          res.status(401).json({ authenticated: false, error: 'session_expired', message: 'Gmail access was revoked. Sign in again.' });
+          return;
+        }
+        throw new ApiError(503, 'refresh_unavailable', 'Could not renew Gmail access. Try again shortly.');
+      }
     }
 
     res.json({

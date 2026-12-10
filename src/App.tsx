@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { User } from 'firebase/auth';
-import { initAuth, isAuthConfigured, googleSignIn, logout, describeAuthError } from './lib/auth.ts';
+import { initAuth, isAuthConfigured, googleSignIn, logout, describeAuthError, renewAccessToken } from './lib/auth.ts';
 import {
   KAIRO_STANDARD_LABELS,
   listGmailMessages,
@@ -355,6 +355,19 @@ export default function App() {
     return () => unsubscribe();
   }, [authEpoch]);
 
+  // Returning to the app after a while: swap in a renewed Gmail token before it is needed.
+  const lastRenewRef = useRef(Date.now());
+  useEffect(() => {
+    const onVisible = async () => {
+      if (document.visibilityState !== 'visible' || !token || Date.now() - lastRenewRef.current < 10 * 60 * 1000) return;
+      lastRenewRef.current = Date.now();
+      const fresh = await renewAccessToken();
+      if (fresh && fresh !== token) setToken(fresh);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [token]);
+
   // Verify real live connection with Gmail API
   const verifyAndLoadGmail = async (accessToken: string, authUser: User) => {
     setConnectionState('CONNECTING');
@@ -399,7 +412,7 @@ export default function App() {
   };
 
   const loadRealGmailData = useCallback(
-    async (accessToken: string) => {
+    async (accessToken: string, retried = false): Promise<void> => {
       setIsSyncing(true);
       try {
         // Newest mail, plus recent non-GitHub mail: a burst of notifications must not starve School, Career and the rest.
@@ -528,6 +541,14 @@ export default function App() {
 
         generateBriefingForEmails(classifiedEmails, user?.email || undefined);
       } catch (err: any) {
+        // Google tokens last an hour: get a renewed one from the server and retry once.
+        if (!retried && /\(401\)/.test(String(err?.message))) {
+          const fresh = await renewAccessToken();
+          if (fresh) {
+            setToken(fresh);
+            return loadRealGmailData(fresh, true);
+          }
+        }
         console.error('Failed to sync Gmail:', err);
         if (isNetworkError(err) && user) {
           enterOfflineView(user);
