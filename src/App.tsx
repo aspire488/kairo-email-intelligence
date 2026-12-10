@@ -481,8 +481,16 @@ export default function App() {
           return email;
         });
 
+        // Mail you sent yourself (Gmail's SENT label) never needs a reply from you.
+        const settleOwnMail = (list: EmailMessage[]) =>
+          list.map((e) =>
+            e.labelIds?.includes('SENT') && e.classification?.action_required
+              ? { ...e, classification: { ...e.classification, action_required: false, action: null } }
+              : e
+          );
+
         // Show mail now; Gemini results replace rows as they arrive.
-        setEmails(classifiedEmails);
+        setEmails(settleOwnMail(classifiedEmails));
         setOfflineSavedAt(null);
 
         // Up to 40 per sync (the server's per-request cap) in batches of 20, so each Gemini call stays short.
@@ -534,13 +542,14 @@ export default function App() {
         }
 
         saveClassificationCache(cache);
-        setEmails([...classifiedEmails]);
+        const finalEmails = settleOwnMail(classifiedEmails);
+        setEmails(finalEmails);
 
         if (!isOnboardingCompleted()) {
           setShowFirstRunModal(true);
         }
 
-        generateBriefingForEmails(classifiedEmails, user?.email || undefined);
+        generateBriefingForEmails(finalEmails, user?.email || undefined);
       } catch (err: any) {
         // Google tokens last an hour: get a renewed one from the server and retry once.
         if (!retried && /\(401\)/.test(String(err?.message))) {

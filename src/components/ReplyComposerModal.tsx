@@ -30,7 +30,8 @@ const ReplyComposerBody: React.FC<Omit<ReplyComposerModalProps, 'isOpen' | 'emai
     ? { inReplyTo: messageId, references: [email.headers?.['references'], messageId].filter(Boolean).join(' ') }
     : undefined;
   const replySubject = /^re:/i.test(email.subject.trim()) ? email.subject : `Re: ${email.subject}`;
-  const defaultTo = email.fromAddress;
+  // Like Gmail: replying to your own sent message goes to its original recipients, not back to you.
+  const defaultTo = email.labelIds?.includes('SENT') && email.to ? email.to : email.fromAddress;
 
   const [to] = useState<string>(defaultTo);
   const [subject] = useState<string>(replySubject);
