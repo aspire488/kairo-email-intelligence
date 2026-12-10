@@ -53,8 +53,8 @@ export function cacheEmailsForOffline(emails: EmailMessage[]): void {
   try {
     const key = userKey(OFFLINE_EMAILS_KEY);
     if (!key) return;
-    // Up to 50 recent emails, bodies truncated, for offline reading.
-    const sample: EmailMessage[] = emails.slice(0, 50).map((e) => ({
+    // A whole sync's worth (bodies truncated), so the next sync only downloads new mail.
+    const sample: EmailMessage[] = emails.slice(0, 150).map((e) => ({
       id: e.id,
       threadId: e.threadId,
       labelIds: e.labelIds,
@@ -66,11 +66,12 @@ export function cacheEmailsForOffline(emails: EmailMessage[]): void {
       subject: e.subject,
       snippet: e.snippet,
       date: e.date,
-      bodyText: e.bodyText.slice(0, 1000),
+      bodyText: e.bodyText.slice(0, 2000),
       classification: e.classification,
       isUnread: e.isUnread,
       isStarred: e.isStarred,
       hasAttachments: e.hasAttachments,
+      headers: e.headers,
     }));
     localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), emails: sample }));
   } catch {

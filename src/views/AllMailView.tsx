@@ -135,10 +135,10 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
               <Square className="w-4 h-4" />
             )}
           </button>
-          <span className="w-32">Priority / Category</span>
-          <span className="w-40">Sender</span>
+          <span className="hidden sm:inline w-32">Priority / Category</span>
+          <span className="hidden sm:inline w-40">Sender</span>
           <span className="flex-1">Subject & Preview</span>
-          <span className="w-24 text-right">Date</span>
+          <span className="w-14 sm:w-24 text-right">Date</span>
         </div>
 
         {/* Rows */}
@@ -169,7 +169,7 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
                   )}
                 </div>
 
-                <div className="w-32 font-mono-tech text-xs truncate">
+                <div className="hidden sm:block w-32 font-mono-tech text-xs truncate">
                   <span
                     className={
                       isCritical
@@ -183,11 +183,15 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
                   </span>
                 </div>
 
-                <div className="w-40 font-medium text-[var(--color-text-primary)] truncate">
+                <div className="hidden sm:block w-40 font-medium text-[var(--color-text-primary)] truncate">
                   {email.fromName}
                 </div>
 
                 <div className="flex-1 min-w-0 pr-4 truncate">
+                  {/* Phones have no room for the sender and priority columns, so they sit above the subject. */}
+                  <div className="sm:hidden mb-1 truncate font-mono-tech text-[var(--color-text-secondary)]">
+                    {email.fromName} · {email.classification ? `P${email.classification.priority} · ${email.classification.category}` : 'Unsorted'}
+                  </div>
                   <span className="font-medium text-[var(--color-text-primary)]">
                     {email.subject}
                   </span>
@@ -196,7 +200,7 @@ export const AllMailView: React.FC<AllMailViewProps> = ({
                   </span>
                 </div>
 
-                <div className="w-24 font-mono-tech text-xs text-[var(--color-text-secondary)] text-right shrink-0">
+                <div className="w-14 sm:w-24 font-mono-tech text-xs text-[var(--color-text-secondary)] text-right shrink-0">
                   {new Date(email.date).toLocaleDateString(undefined, {
                     month: 'short',
                     day: 'numeric',

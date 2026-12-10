@@ -206,6 +206,16 @@ export async function getGmailMessage(accessToken: string, messageId: string): P
   return parseGmailMessage(raw);
 }
 
+/** Current labels only (format=minimal): refreshes a message KAIRO already holds without downloading its body again. */
+export async function getGmailMessageLabels(accessToken: string, messageId: string): Promise<string[]> {
+  const res = await fetch(`${GMAIL_BASE_URL}/messages/${messageId}?format=minimal`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw new Error(`Failed to fetch message ${messageId}: ${res.statusText}`);
+  const raw = await res.json();
+  return Array.isArray(raw.labelIds) ? raw.labelIds : [];
+}
+
 /**
  * Retrieves an entire thread by threadId.
  */

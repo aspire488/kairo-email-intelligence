@@ -11,6 +11,7 @@ import {
   listGmailMessages,
   getGmailMessage,
   getGmailThread,
+  getGmailMessageLabels,
   getGmailProfile,
   GmailProfile,
   ensureKairoLabels,
@@ -404,7 +405,7 @@ export default function App() {
         // Newest mail, plus recent non-GitHub mail: a burst of notifications must not starve School, Career and the rest.
         const [recent, beyond] = await Promise.all([
           listGmailMessages(accessToken, { maxResults: 35 }),
-          listGmailMessages(accessToken, { q: '-from:notifications@github.com', maxResults: 25 }).catch(() => ({ messages: [] })),
+          listGmailMessages(accessToken, { q: '-from:notifications@github.com', maxResults: 75 }).catch(() => ({ messages: [] })),
         ]);
         const seen = new Set<string>();
         const messages = [...recent.messages, ...beyond.messages].filter((m) => !seen.has(m.id) && seen.add(m.id));
@@ -414,11 +415,17 @@ export default function App() {
           return;
         }
 
+        // Mail already held only needs its current labels; only new mail is downloaded in full.
+        const known = new Map((loadOfflineCachedEmails()?.emails ?? []).map((e) => [e.id, e]));
         const fetchedEmails: EmailMessage[] = [];
-        for (let i = 0; i < messages.length; i += 5) {
-          const batch = messages.slice(i, i + 5);
+        for (let i = 0; i < messages.length; i += 10) {
           const results = await Promise.allSettled(
-            batch.map((m) => getGmailMessage(accessToken, m.id))
+            messages.slice(i, i + 10).map(async (m) => {
+              const held = known.get(m.id);
+              if (!held?.headers) return getGmailMessage(accessToken, m.id); // entries cached by older builds lack headers
+              const labelIds = await getGmailMessageLabels(accessToken, m.id);
+              return { ...held, labelIds, isUnread: labelIds.includes('UNREAD'), isStarred: labelIds.includes('STARRED') };
+            })
           );
           results.forEach((r) => {
             if (r.status === 'fulfilled') fetchedEmails.push(r.value);
@@ -460,9 +467,14 @@ export default function App() {
           return email;
         });
 
-        if (unclassifiedForAI.length > 0) {
+        // Show mail now; Gemini results replace rows as they arrive.
+        setEmails(classifiedEmails);
+        setOfflineSavedAt(null);
+
+        // Up to 40 per sync (the server's per-request cap) in batches of 20, so each Gemini call stays short.
+        for (let start = 0; start < Math.min(unclassifiedForAI.length, 40); start += 20) {
           try {
-            const aiPayload = unclassifiedForAI.slice(0, 15).map((e) => ({
+            const aiPayload = unclassifiedForAI.slice(start, start + 20).map((e) => ({
               id: e.id,
               from: e.from,
               subject: e.subject,
@@ -478,7 +490,8 @@ export default function App() {
 
             if (Array.isArray(results)) {
                 results.forEach((resItem: any) => {
-                  const target = classifiedEmails.find((e) => e.id === resItem.id);
+                  const idx = classifiedEmails.findIndex((e) => e.id === resItem.id);
+                  const target = classifiedEmails[idx];
                   // A result without a category stays unclassified rather than guessed.
                   if (target && resItem.category) {
                     const fullClass = {
@@ -495,19 +508,19 @@ export default function App() {
                       analyzedAt: new Date().toISOString(),
                       source: 'gemini' as const,
                     };
-                    target.classification = fullClass;
+                    classifiedEmails[idx] = { ...target, classification: fullClass };
                     cache[target.id] = fullClass;
                   }
                 });
               }
           } catch (err) {
             console.warn('AI classification pass skipped or partially failed:', err);
+            break;
           }
         }
 
         saveClassificationCache(cache);
-        setEmails(classifiedEmails);
-        setOfflineSavedAt(null);
+        setEmails([...classifiedEmails]);
 
         if (!isOnboardingCompleted()) {
           setShowFirstRunModal(true);
